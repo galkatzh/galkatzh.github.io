@@ -1,9 +1,33 @@
----
-layout: page
-permalink: /404.html
-title: "Page not found"
-description: "Looks like there has been a mistake. Nothing exists here."
-redirect: true
----
-
-<p>You will be redirected to the main page within 3 seconds. If not redirected, please click <a href="{{ site.baseurl }}/">here</a>.</p>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Not found · Gal Katzhendler</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script>
+    // Pages of the old site now live as sections of the home page.
+    (function () {
+      var moved = [[/^\/publications/, '/#publications'], [/^\/news/, '/#news'], [/^\/(cv|blog|projects|about)/, '/']];
+      for (var i = 0; i < moved.length; i++) {
+        if (moved[i][0].test(location.pathname)) { location.replace(moved[i][1]); return; }
+      }
+    })();
+  </script>
+</head>
+<body>
+<div class="canvas">
+  <main class="lost">
+    <div class="cell lost-code"><h1>404</h1></div>
+    <div class="cell swatch" data-c="red" style="grid-area: s1" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="paper" style="grid-area: s2" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="blue" style="grid-area: s3" aria-hidden="true"></div>
+    <div class="cell lost-msg">
+      <p>nothing here. <a href="/">back to the home page</a></p>
+    </div>
+  </main>
+</div>
+</body>
+</html>
