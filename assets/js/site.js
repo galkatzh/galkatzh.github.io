@@ -333,7 +333,6 @@
         if (!g || g.year !== p.year) groups.push(g = { year: p.year, items: [] });
         g.items.push(p);
       });
-      list.setAttribute('data-filter', state);
       list.innerHTML = groups.map(function (g) {
         return '<section class="year-group"><h3 class="year">' + (g.year || '—') + '</h3>' +
           '<div class="year-items">' + g.items.map(pubHtml).join('') + '</div></section>';
@@ -343,6 +342,7 @@
     }
 
     if (filter && selectedCount && selectedCount < pubs.length) {
+      list.classList.add('marks-selected');
       filter.innerHTML =
         '<button type="button" data-filter="selected">selected <span class="count">' + selectedCount + '</span></button>' +
         '<button type="button" data-filter="all">all <span class="count">' + pubs.length + '</span></button>';
