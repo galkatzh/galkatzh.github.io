@@ -207,7 +207,7 @@ a { color: inherit; }
 .links {
   grid-area: links;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--rule);
 }
 .links a {
@@ -228,6 +228,7 @@ a { color: inherit; }
 .links a:nth-child(1):hover { background: var(--red); color: #fff; }
 .links a:nth-child(2):hover { background: var(--blue); color: #fff; }
 .links a:nth-child(3):hover { background: var(--yellow); }
+.links a:nth-child(4):hover { background: var(--ink); color: var(--paper); }
 
 /* ---------------------------------------------------------------- sections */
 
@@ -608,6 +609,7 @@ code { font-family: var(--mono); font-size: .9em; }
     aspect-ratio: 1 / 1;
   }
 
+  .links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .links a { justify-content: center; padding: .9rem .5rem; font-size: .95rem; }
   .links a::after { display: none; }
 

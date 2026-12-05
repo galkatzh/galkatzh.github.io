@@ -10,6 +10,7 @@ My personal website. Plain HTML, CSS and JavaScript: no Jekyll, no build step.
 | publications                   | `papers.bib`            |
 | news                           | `news.md`               |
 | photo                          | `assets/img/g.jpeg`     |
+| CV                             | `cv.pdf`                |
 | interactive stuff              | `interactive/`, listed in `index.html` |
 | colours, fonts, layout         | `assets/css/style.css`  |
 
