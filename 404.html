@@ -10,7 +10,7 @@
   <script>
     // Pages of the old site now live as sections of the home page.
     (function () {
-      var moved = [[/^\/publications/, '/#publications'], [/^\/news/, '/#news'], [/^\/(cv|blog|projects|about)/, '/']];
+      var moved = [[/^\/publications/, '/#publications'], [/^\/news/, '/#news'], [/^\/cv/, '/cv.pdf'], [/^\/(blog|projects|about)/, '/']];
       for (var i = 0; i < moved.length; i++) {
         if (moved[i][0].test(location.pathname)) { location.replace(moved[i][1]); return; }
       }

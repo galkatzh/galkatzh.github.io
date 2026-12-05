@@ -10,6 +10,8 @@ My personal website. Plain HTML, CSS and JavaScript: no Jekyll, no build step.
 | publications                   | `papers.bib`            |
 | news                           | `news.md`               |
 | photo                          | `assets/img/g.jpeg`     |
+| CV                             | `cv.pdf`                |
+| interactive stuff              | `interactive/`, listed in `index.html` |
 | colours, fonts, layout         | `assets/css/style.css`  |
 
 Edit on GitHub (or locally) and push to `master`. The site updates about a minute later.
@@ -45,6 +47,13 @@ Gave a talk at [Some Workshop](https://example.com).
 
 Each `##` heading holds a date (`2026-11-15`, or just `2026-11`). Under it, write anything in Markdown.
 Items are sorted newest first.
+
+### Interactive stuff (`interactive/`)
+
+Each item is a self-contained page in its own folder, e.g. `interactive/neural-boundary/` (the Neural
+Boundary Lab from whimsy, recoloured to the site palette). To list a new one on the home page, copy the
+`<a class="toy">` block in `index.html`, point it at the folder and add a 16:10 screenshot to
+`assets/img/interactive/`.
 
 ## Preview locally
 

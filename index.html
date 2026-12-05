@@ -74,6 +74,7 @@
     <div class="cell swatch" data-c="paper"  style="grid-area: s4" aria-hidden="true"></div>
 
     <nav class="links" aria-label="Contact">
+      <a class="cell" href="cv.pdf">cv</a>
       <a class="cell" data-email="gal.katzhendler" data-domain="mail.huji.ac.il" href="#contact">email</a>
       <a class="cell" href="https://github.com/galkatzh">github</a>
       <a class="cell" href="https://x.com/galkatzh">x / twitter</a>
@@ -114,6 +115,23 @@
       <div id="pub-list" class="pub-list" aria-live="polite">
         <p class="muted">Loading…</p>
         <noscript><p>This list is built with JavaScript. The raw list is in <a href="papers.bib">papers.bib</a>.</p></noscript>
+      </div>
+    </section>
+
+    <!-- ============ INTERACTIVE: one <a class="toy"> per item; copy one to add another ============ -->
+    <section class="cell section interactive" id="interactive" aria-labelledby="interactive-title">
+      <h2 id="interactive-title"><span class="shape half" aria-hidden="true"></span>interactive stuff</h2>
+      <div class="toys">
+        <a class="toy" href="interactive/neural-boundary/">
+          <img src="assets/img/interactive/neural-boundary.jpg" width="986" height="617" loading="lazy"
+               alt="A small network's decision boundary: a blue polygon around class-0 points in a red field of class-1 points.">
+          <span class="toy-text">
+            <span class="toy-title">neural boundary lab</span>
+            <span class="toy-desc">Drag weights, grow the network and watch its decision boundary move, live, in 2-D or 3-D.
+              Every first-layer neuron is a line you can grab.</span>
+            <span class="tag" data-c="yellow">open</span>
+          </span>
+        </a>
       </div>
     </section>
 

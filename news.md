@@ -6,7 +6,7 @@
 -->
 
 ## 2026-11
-New preprint with Gilad Yehudai and Gal Vardi:
+New paper with Gilad Yehudai and Gal Vardi, in NeurIPS 2026:
 [Implicit Bias in State Space Models and Linear Autoregressive Training](https://arxiv.org/abs/2611.10237).
 
 ## 2022-09
