@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gal Katzhendler</title>
+  <meta name="description" content="Gal Katzhendler: machine learning theory at the Hebrew University of Jerusalem.">
+  <meta name="theme-color" content="#111111">
+  <link rel="canonical" href="https://galk.cc/">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Gal Katzhendler">
+  <meta property="og:description" content="Machine learning theory at the Hebrew University of Jerusalem.">
+  <meta property="og:url" content="https://galk.cc/">
+  <meta property="og:image" content="https://galk.cc/assets/img/g.jpeg">
+  <meta name="google-site-verification" content="2LVgo6_tqre37s6zBn0bAohkI6nrnU9uDyn09g-TtbQ">
+
+  <link rel="preload" href="assets/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+
+  <!-- Google Analytics (carried over from the old site). Delete these two tags to turn it off. -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-94F7MK33XF"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){ dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', 'G-94F7MK33XF');
+  </script>
+
+  <!--
+    Settings for the parts that are built automatically.
+    papers.bib -> publications, news.md -> news.
+  -->
+  <script>
+    window.SITE = {
+      // Your name as it appears in author lists; it is highlighted.
+      me: ['Gal Katzhendler'],
+      // Optional: co-authors whose names become links.
+      coauthors: {
+        'Amit Daniely': 'https://www.cs.huji.ac.il/w~amitd/',
+        'Daphna Weinshall': 'https://www.cs.huji.ac.il/~daphna/'
+      },
+      // How many news items show before "show all".
+      newsLimit: 5
+    };
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="canvas">
+
+  <!-- ============ HEADER: edit your details here ============ -->
+  <header class="hero">
+    <div class="cell kicker">machine learning theory</div>
+
+    <div class="cell name">
+      <h1>Gal<br>Katzhendler</h1>
+    </div>
+
+    <div class="cell role">
+      <p><a href="https://www.huji.ac.il/en">The Hebrew University of Jerusalem</a></p>
+    </div>
+
+    <figure class="cell photo">
+      <img src="assets/img/g.jpeg" alt="Gal Katzhendler" width="960" height="960">
+    </figure>
+
+    <!-- Plain colour blocks. Click one. -->
+    <div class="cell swatch" data-c="yellow" style="grid-area: s1" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="red"    style="grid-area: s2" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="blue"   style="grid-area: s3" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="paper"  style="grid-area: s4" aria-hidden="true"></div>
+
+    <nav class="links" aria-label="Contact">
+      <a class="cell" href="cv.pdf">cv</a>
+      <a class="cell" data-email="gal.katzhendler" data-domain="mail.huji.ac.il" href="#contact">email</a>
+      <a class="cell" href="https://github.com/galkatzh">github</a>
+      <a class="cell" href="https://x.com/galkatzh">x / twitter</a>
+    </nav>
+  </header>
+
+  <main id="main" class="board">
+
+    <!-- ============ ABOUT ============ -->
+    <section class="cell section about" id="about" aria-labelledby="about-title">
+      <h2 id="about-title"><span class="shape square" aria-hidden="true"></span>about</h2>
+      <div class="prose">
+        <p>I research Machine Learning at the Hebrew University, as part of
+          <a href="https://www.cs.huji.ac.il/w~amitd/">Prof. Amit Daniely's</a> lab.</p>
+        <p>My research is focused around Machine Learning Theory and (attempting at) creating
+          mathematical foundations for Deep Learning. I'm also interested in Complex Systems,
+          Kolmogorov Complexity, Audio Digital Signal Processing, Topological Data Analysis,
+          and making things differentiable.</p>
+        <p>Feel free to contact me via <a data-email="gal.katzhendler" data-domain="mail.huji.ac.il" href="#contact">email</a>
+          to discuss or collaborate on any of my interests.</p>
+      </div>
+    </section>
+
+    <!-- ============ NEWS: filled from news.md ============ -->
+    <section class="cell section news" id="news" aria-labelledby="news-title">
+      <h2 id="news-title"><span class="shape triangle" aria-hidden="true"></span>news</h2>
+      <div id="news-list" class="news-list" aria-live="polite">
+        <p class="muted">Loading…</p>
+      </div>
+    </section>
+
+    <!-- ============ PUBLICATIONS: filled from papers.bib ============ -->
+    <section class="cell section pubs" id="publications" aria-labelledby="pubs-title">
+      <div class="section-head">
+        <h2 id="pubs-title"><span class="shape circle" aria-hidden="true"></span>publications</h2>
+        <div id="pub-filter" class="filter"></div>
+      </div>
+      <div id="pub-list" class="pub-list" aria-live="polite">
+        <p class="muted">Loading…</p>
+        <noscript><p>This list is built with JavaScript. The raw list is in <a href="papers.bib">papers.bib</a>.</p></noscript>
+      </div>
+    </section>
+
+    <!-- ============ INTERACTIVE: one <a class="toy"> per item; copy one to add another ============ -->
+    <section class="cell section interactive" id="interactive" aria-labelledby="interactive-title">
+      <h2 id="interactive-title"><span class="shape half" aria-hidden="true"></span>interactive stuff</h2>
+      <div class="toys">
+        <a class="toy" href="interactive/neural-boundary/">
+          <img src="assets/img/interactive/neural-boundary.jpg" width="986" height="617" loading="lazy"
+               alt="A small network's decision boundary: a blue polygon around class-0 points in a red field of class-1 points.">
+          <span class="toy-text">
+            <span class="toy-title">neural boundary lab</span>
+            <span class="toy-desc">Drag weights, grow the network and watch its decision boundary move, live, in 2-D or 3-D.
+              Every first-layer neuron is a line you can grab.</span>
+            <span class="tag" data-c="yellow">open</span>
+          </span>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="foot" id="contact">
+    <div class="cell"><span>© <span data-year>2026</span> Gal Katzhendler</span></div>
+    <div class="cell swatch" data-c="blue" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="paper" aria-hidden="true"></div>
+    <div class="cell swatch" data-c="red" aria-hidden="true"></div>
+  </footer>
+
+</div>
+
+<script src="assets/js/bibtex.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
