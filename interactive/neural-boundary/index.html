@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Boundary Lab · Gal Katzhendler</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<meta name="description" content="Drag weights, grow the net, and watch a neural network's decision boundary move, live.">
+<style>
+  /* Restyled to match galk.cc: De Stijl rules, primary colours, Jost.
+     Red and blue carry the data (class 1 / positive, class 0 / negative); yellow marks controls. */
+  @font-face {
+    font-family: 'Jost'; font-style: normal; font-display: swap; font-weight: 100 900;
+    src: url('../../assets/fonts/jost-latin-wght-normal.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'Jost'; font-style: italic; font-display: swap; font-weight: 100 900;
+    src: url('../../assets/fonts/jost-latin-wght-italic.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --page: #f3efe4;      /* site paper */
+    --surface: #f3efe4;
+    --surface-2: #e7e1d1;
+    --ink: #121212;
+    --ink-2: #2e2c28;
+    --muted: #5b5850;
+    --grid: #cfc8b6;
+    --border: #121212;
+    --pos: #d42a1f;       /* site red: class 1 / positive weights */
+    --neg: #1d3f91;       /* site blue: class 0 / negative weights */
+    --mid: #f3efe4;       /* diverging midpoint = paper */
+    --yellow: #f5c518;
+    --accent: #121212;
+    --rule: 8px;          /* the black lines between panels */
+    --font: 'Jost', 'Futura', 'Century Gothic', system-ui, sans-serif;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font);
+    background: var(--ink); color: var(--ink-2);
+    display: flex; flex-direction: column; overflow: hidden;
+    gap: var(--rule); padding: var(--rule);
+    font-size: 14px; line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--yellow); color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--yellow); outline-offset: 1px; }
+
+  /* ---------- header: a row of cells ---------- */
+  header { display: flex; gap: var(--rule); flex: none; }
+  header > * { background: var(--page); }
+  header .home {
+    display: flex; align-items: center; padding: 10px 18px;
+    color: var(--ink); text-decoration: none; font-weight: 600; text-transform: lowercase;
+    transition: background-color .15s ease;
+  }
+  header .home:hover { background: var(--yellow); }
+  header .title {
+    flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding: 10px 18px;
+  }
+  header h1 {
+    font-size: 26px; color: var(--ink); font-weight: 700; line-height: 1;
+    letter-spacing: -0.03em; text-transform: lowercase;
+  }
+  header .sub { font-size: 14px; color: var(--muted); text-transform: lowercase; }
+  header .sw { width: 64px; }
+  header .sw.red { background: var(--pos); }
+  header .sw.yellow { background: var(--yellow); width: 28px; }
+
+  main { flex: 1; display: flex; min-height: 0; gap: var(--rule); }
+
+  /* ---------- sidebar ---------- */
+  #sidebar {
+    width: 268px; min-width: 268px; overflow-y: auto; padding: 14px 16px 26px;
+    background: var(--page);
+  }
+  .sec { margin-bottom: 18px; }
+  .sec > h2 {
+    font-size: 15px; text-transform: lowercase; letter-spacing: -0.01em;
+    color: var(--ink); font-weight: 700; margin-bottom: 8px;
+    border-bottom: 3px solid var(--ink); padding-bottom: 4px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; flex-wrap: wrap; }
+  .row label { color: var(--ink-2); }
+  select, button, input[type=text] {
+    background: var(--page); color: var(--ink);
+    border: 2px solid var(--ink); border-radius: 0;
+    padding: 3px 9px; font-size: 13px; font-family: inherit; font-weight: 500; cursor: pointer;
+  }
+  button { text-transform: lowercase; }
+  select:hover, button:hover { background: #fff6d2; }
+  button.primary { background: var(--yellow); border-color: var(--ink); color: var(--ink); font-weight: 600; }
+  button.primary:hover { background: var(--ink); color: var(--page); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input[type=range] { width: 100%; accent-color: var(--ink); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--ink); cursor: pointer; }
+  .seg { display: inline-flex; border: 2px solid var(--ink); }
+  .seg button { border: none; padding: 3px 13px; background: transparent; }
+  .seg button + button { border-left: 2px solid var(--ink); }
+  .seg button.on { background: var(--yellow); color: var(--ink); font-weight: 600; }
+  .hint { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .stat-row { display: flex; gap: 8px; }
+  .tile {
+    flex: 1; background: var(--page); border: 2px solid var(--ink);
+    padding: 6px 10px;
+  }
+  .tile .k { font-size: 11.5px; color: var(--muted); text-transform: lowercase; letter-spacing: .06em; }
+  .tile .v { font-size: 20px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+
+  /* jog knobs */
+  .jogs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .jog { user-select: none; }
+  .jog .track {
+    position: relative; height: 20px;
+    background: var(--surface-2); border: 2px solid var(--ink);
+    cursor: ew-resize; touch-action: none; overflow: hidden;
+  }
+  .jog .track::before {
+    content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+    background: var(--grid);
+  }
+  .jog .thumb {
+    position: absolute; top: 2px; left: 50%; width: 22px; height: 12px;
+    margin-left: -11px; background: var(--ink);
+    transition: none;
+  }
+  .jog .track:hover .thumb { background: var(--pos); }
+  .jog .lbl { font-size: 11.5px; color: var(--muted); margin-top: 3px; text-align: center; text-transform: lowercase; }
+
+  /* ---------- center + right panels ---------- */
+  #center { flex: 1.5; min-width: 0; display: flex; flex-direction: column; background: var(--page); }
+  #boundary-wrap { flex: 1; position: relative; min-height: 0; background: var(--surface); }
+  #boundary-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #view-hud {
+    position: absolute; left: 10px; top: 10px; font-size: 12.5px; color: var(--ink-2);
+    background: var(--page); border: 2px solid var(--ink);
+    padding: 3px 9px; pointer-events: none;
+    max-width: 75%;
+  }
+  #view-hud b { color: var(--ink); font-weight: 600; }
+  #sel-banner {
+    position: absolute; right: 10px; top: 10px; font-size: 12.5px; color: var(--ink); font-weight: 500;
+    background: var(--yellow); border: 2px solid var(--ink);
+    padding: 3px 9px; cursor: pointer;
+    display: none;
+  }
+
+  #right { flex: 1.1; min-width: 330px; display: flex; flex-direction: column; min-height: 0; gap: var(--rule); }
+  .panel { display: flex; flex-direction: column; min-height: 0; background: var(--page); }
+  .panel-head {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+    border-bottom: 3px solid var(--ink); background: var(--page);
+  }
+  .panel-head h2 { font-size: 15px; color: var(--ink); font-weight: 700; text-transform: lowercase; letter-spacing: -0.01em; }
+  .panel-head .spacer { flex: 1; }
+  .panel-head button { padding: 2px 8px; font-size: 12px; }
+  #dag-panel { flex: 1.15; }
+  #dag-wrap { flex: 1; position: relative; min-height: 0; background: var(--surface); }
+  #dag-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #mat-panel { flex: 1; }
+  #mat-scroll { flex: 1; overflow: auto; background: var(--surface); padding: 12px; }
+  #mat-flex { display: flex; gap: 18px; align-items: flex-start; }
+  .mat-block { flex: none; }
+  .mat-title { font-size: 12.5px; color: var(--ink); margin-bottom: 5px; font-weight: 600; }
+  .mat-title .dim { color: var(--muted); font-weight: 400; }
+  .mat-grid { display: grid; gap: 2px; }
+  .mat-cell {
+    width: 40px; height: 26px; font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: ns-resize; user-select: none; touch-action: none;
+    font-variant-numeric: tabular-nums; position: relative;
+  }
+  .mat-cell.hl { outline: 3px solid var(--ink); outline-offset: -1px; z-index: 1; }
+  .mat-cell input {
+    position: absolute; inset: 0; width: 100%; height: 100%; text-align: center;
+    background: var(--page); color: var(--ink); border: 2px solid var(--ink);
+    font-size: 11.5px; padding: 0;
+  }
+  .mat-hdr {
+    width: 40px; height: 16px; font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; justify-content: center; user-select: none;
+  }
+  .mat-rowhdr { width: 26px; height: 26px; font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; justify-content: center; user-select: none; }
+  .mat-gap { width: 7px; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 50; display: none;
+    background: var(--ink); color: var(--page);
+    padding: 3px 9px; font-size: 12px; font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  details.help { margin-top: 6px; }
+  details.help summary { cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 600; text-transform: lowercase; }
+  details.help div { margin-top: 6px; }
+  kbd {
+    background: var(--surface-2); border: 1px solid var(--ink);
+    padding: 0 4px; font-size: 11px; font-family: inherit;
+  }
+
+  @media (max-width: 1100px) {
+    main { flex-direction: column; overflow-y: auto; }
+    #sidebar { width: 100%; min-width: 0; max-height: 40vh; flex: none; }
+    #center { min-height: 420px; flex: none; }
+    #right { min-height: 560px; min-width: 0; flex: none; }
+    header .sub { display: none; }
+  }
+  @media (max-width: 560px) {
+    :root { --rule: 6px; }
+    header .sw { display: none; }
+    header h1 { font-size: 21px; }
+    header .home, header .title { padding: 8px 12px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../../#interactive">← gal katzhendler</a>
+  <div class="title">
+    <h1>Neural Boundary Lab</h1>
+    <span class="sub">drag weights, grow the net, and watch the decision boundary move — live</span>
+  </div>
+  <div class="sw red" aria-hidden="true"></div>
+  <div class="sw yellow" aria-hidden="true"></div>
+</header>
+<main>
+  <!-- ===================== sidebar ===================== -->
+  <div id="sidebar">
+    <div class="sec">
+      <h2>Input space</h2>
+      <div class="row">
+        <span class="seg" id="dim-seg">
+          <button data-d="2" class="on">2-D</button><button data-d="3">3-D</button>
+        </span>
+        <button id="btn-resetview" title="Reset zoom / rotation of the view">Reset view</button>
+      </div>
+      <div class="hint" id="view-hint"></div>
+    </div>
+
+    <div class="sec">
+      <h2>Data</h2>
+      <div class="row">
+        <select id="dataset-sel">
+          <option value="circles">Circles (ring vs core)</option>
+          <option value="xor">XOR / checker</option>
+          <option value="blobs">Two blobs</option>
+          <option value="spiral">Two spirals</option>
+          <option value="none">No data</option>
+        </select>
+        <button id="btn-regen" title="Resample the dataset">↻</button>
+      </div>
+      <div class="row"><input type="checkbox" id="chk-points" checked><label for="chk-points">Show data points</label></div>
+    </div>
+
+    <div class="sec">
+      <h2>Network</h2>
+      <div class="row">
+        <label>Activation</label>
+        <select id="act-sel">
+          <option value="relu">ReLU</option>
+          <option value="lrelu">Leaky ReLU</option>
+          <option value="tanh">tanh</option>
+          <option value="sigmoid">sigmoid</option>
+          <option value="sin">sin</option>
+          <option value="linear">linear</option>
+        </select>
+      </div>
+      <div class="row" style="align-items:flex-start; flex-direction:column; gap:2px;">
+        <label style="color:var(--muted); font-size:11.5px;">New neurons / layers are initialized:</label>
+        <span><input type="radio" name="init" id="init-he" value="he" checked><label for="init-he"> He random</label></span>
+        <span><input type="radio" name="init" id="init-keep" value="keep"><label for="init-keep"> so the function doesn't change</label></span>
+      </div>
+      <div class="row">
+        <button id="btn-rand">Re-randomize (He)</button>
+        <button id="btn-zerob" title="Set all biases to 0">Zero biases</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Handles — whole-boundary moves</h2>
+      <div class="jogs" id="jogs"></div>
+      <div class="hint" style="margin-top:6px">
+        Drag a knob left/right; it springs back. Rotations re-write the first-layer
+        weights, <i>sharpen</i> scales the output layer (confidence), <i>grow</i>
+        rescales the boundary itself.
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Training</h2>
+      <div class="row">
+        <button id="btn-train" class="primary" style="min-width:74px">▶ Train</button>
+        <button id="btn-step">Step ×10</button>
+      </div>
+      <div class="row" style="gap:4px">
+        <label style="flex:none">lr</label>
+        <input type="range" id="lr-slider" min="-3.3" max="-0.3" step="0.01" value="-1.7" style="flex:1">
+        <span id="lr-val" style="min-width:44px; text-align:right; font-variant-numeric:tabular-nums">0.02</span>
+      </div>
+      <div class="stat-row" style="margin-top:6px">
+        <div class="tile"><div class="k">loss</div><div class="v" id="stat-loss">—</div></div>
+        <div class="tile"><div class="k">accuracy</div><div class="v" id="stat-acc">—</div></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Overlays</h2>
+      <div class="row"><input type="checkbox" id="chk-planes" checked><label for="chk-planes">Layer-1 neuron hyperplanes <span class="hint">(2-D)</span></label></div>
+      <div class="row"><input type="checkbox" id="chk-contour" checked><label for="chk-contour">Decision boundary line</label></div>
+    </div>
+
+    <div class="sec">
+      <details class="help" open>
+        <summary>How to poke it</summary>
+        <div class="hint">
+          <b style="color:var(--ink-2)">Boundary view (2-D):</b> scroll = zoom, drag = pan,
+          drag the faint <b>outer ring</b> = rotate the boundary. Each layer-1 neuron is a
+          line: drag the line to shift it (bias), drag its <b>arrow tip</b> to rotate/scale
+          its weight vector.<br>
+          <b style="color:var(--ink-2)">3-D:</b> drag = orbit the box, scroll = zoom. The surface is where the net's output crosses 0.5.<br>
+          <b style="color:var(--ink-2)">DAG:</b> drag an <b>edge</b> ↑↓ = change that weight; drag a <b>node</b> ↑↓ = its bias;
+          <b>click</b> a node to see <i>that neuron's</i> activation as the heatmap (<kbd>Esc</kbd> to go back).
+          Use the <b>+ / −</b> buttons to add neurons, and the small <b>+</b> pills between columns to insert layers.<br>
+          <b style="color:var(--ink-2)">Matrices:</b> drag a cell ↑↓ (hold <kbd>Shift</kbd> for fine steps), double-click to type a value.
+        </div>
+      </details>
+      <details class="help">
+        <summary>Why can all of this share one plot?</summary>
+        <div class="hint">
+          <b style="color:var(--ink-2)">Neuron heatmaps.</b> The plot's canvas <i>is</i> the input space:
+          every pixel is an input point (x, y). The network's output assigns one number to each such
+          point — but so does every hidden neuron: push the point through the earlier layers and read
+          off that neuron's pre-activation. So each neuron defines its own scalar function
+          <i>over the same input plane</i>, and clicking a node in the graph just swaps which of these
+          functions the heatmap shows. The output ŷ is simply the last one in the chain.<br><br>
+          <b style="color:var(--ink-2)">Layer-1 lines.</b> A first-layer neuron reads the raw input, so its
+          pre-activation is a <i>linear</i> function of the plot's coordinates:
+          z&nbsp;=&nbsp;w₁x&nbsp;+&nbsp;w₂y&nbsp;+&nbsp;b. The set of points where z&nbsp;=&nbsp;0 is a
+          straight line living in the same plane, and the weight vector <b>w</b> is its perpendicular —
+          that's the arrow. Changing the weights rotates/stretches <b>w</b> (and the line with it);
+          changing the bias slides the line sideways. With ReLU, each line is exactly where its neuron
+          switches on, which is where the kinks of the final piecewise boundary come from. Deeper
+          neurons receive inputs already bent by activations, so their zero-sets curve — that's why
+          only layer 1 gets straight lines (in 3-D they'd be flat planes, same argument).
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- ===================== boundary view ===================== -->
+  <div id="center">
+    <div id="boundary-wrap">
+      <canvas id="canvas2d"></canvas>
+      <canvas id="canvas3d" style="display:none"></canvas>
+      <div id="view-hud"></div>
+      <div id="sel-banner" title="Back to network output">viewing neuron — click to show output ✕</div>
+    </div>
+  </div>
+
+  <!-- ===================== network panels ===================== -->
+  <div id="right">
+    <div class="panel" id="dag-panel">
+      <div class="panel-head">
+        <h2>Network — graph</h2>
+        <span class="spacer"></span>
+        <span class="hint" id="dag-count"></span>
+      </div>
+      <div id="dag-wrap"><canvas id="dag-canvas"></canvas></div>
+    </div>
+    <div class="panel" id="mat-panel">
+      <div class="panel-head">
+        <h2>Network — matrices</h2>
+        <span class="spacer"></span>
+        <span class="hint">y = W·x + b, rows = target neuron</span>
+      </div>
+      <div id="mat-scroll"><div id="mat-flex"></div></div>
+    </div>
+  </div>
+</main>
+<div id="tooltip"></div>
+
+<script type="module">
+/* =========================================================================
+   Neural Boundary Lab — a tiny MLP whose decision boundary you can sculpt.
+   Single binary-classification output; boundary = { x : logit(x) = 0 }.
+   ========================================================================= */
+
+// ---------- utils ----------
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+let _spare = null;
+function randn() { // Box-Muller
+  if (_spare !== null) { const s = _spare; _spare = null; return s; }
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  const r = Math.sqrt(-2 * Math.log(u)), t = 2 * Math.PI * v;
+  _spare = r * Math.sin(t);
+  return r * Math.cos(t);
+}
+const sig = x => 1 / (1 + Math.exp(-x));
+const fmt = w => Math.abs(w) >= 100 ? w.toFixed(0) : (Math.abs(w) >= 10 ? w.toFixed(1) : w.toFixed(2));
+
+// ---------- palette: the site's red / paper / blue, mixed in linear light ----------
+const C_POS = [212, 42, 31];     // #d42a1f  class 1 / positive (site red)
+const C_NEG = [29, 63, 145];     // #1d3f91  class 0 / negative (site blue)
+const C_MID = [243, 239, 228];   // #f3efe4  neutral midpoint (site paper)
+// Colours are mixed in OKLab, a perceptual space, so tints of the dark blue stay blue
+// rather than turning grey on their way to paper.
+const toLin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const toSrgb = c => Math.round(255 * clamp(c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055, 0, 1));
+function oklab(rgb) {
+  const [r, g, b] = rgb.map(toLin);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+          1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+          0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+}
+function fromOklab([L, A, B]) {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+  return [toSrgb( 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+          toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+          toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)];
+}
+function mixLin(a, b, t) {
+  const A = oklab(a), B = oklab(b);
+  return fromOklab([0, 1, 2].map(k => lerp(A[k], B[k], t)));
+}
+const LUT = new Uint8Array(256 * 3); // t=0 → NEG, t=0.5 → MID, t=1 → POS
+for (let i = 0; i < 256; i++) {
+  const t = i / 255;
+  const c = t < 0.5 ? mixLin(C_NEG, C_MID, t * 2) : mixLin(C_MID, C_POS, (t - 0.5) * 2);
+  LUT[i * 3] = c[0]; LUT[i * 3 + 1] = c[1]; LUT[i * 3 + 2] = c[2];
+}
+function lutCSS(t) {
+  const i = clamp(Math.round(t * 255), 0, 255) * 3;
+  return `rgb(${LUT[i]},${LUT[i + 1]},${LUT[i + 2]})`;
+}
+const weightT = w => 0.5 + 0.5 * Math.tanh(w * 0.55);  // weight → diverging t
+
+// ---------- activations ----------
+const LRELU_S = 0.1;
+const ACTS = {
+  relu:    { f: x => x > 0 ? x : 0,            df: x => x > 0 ? 1 : 0 },
+  lrelu:   { f: x => x > 0 ? x : LRELU_S * x,  df: x => x > 0 ? 1 : LRELU_S },
+  tanh:    { f: Math.tanh,                     df: x => { const t = Math.tanh(x); return 1 - t * t; } },
+  sigmoid: { f: sig,                           df: x => { const s = sig(x); return s * (1 - s); } },
+  sin:     { f: Math.sin,                      df: Math.cos },
+  linear:  { f: x => x,                        df: () => 1 },
+};
+
+// ---------- the network ----------
+const MAX_HIDDEN_LAYERS = 5, MAX_WIDTH = 12;
+
+class Net {
+  constructor(inputDim, hidden) {
+    this.dim = inputDim;
+    this.act = 'relu';
+    this.setStructure([inputDim, ...hidden, 1], true);
+  }
+  get L() { return this.W.length; }              // number of weight layers
+  get hiddenSizes() { return this.sizes.slice(1, -1); }
+
+  setStructure(sizes, init) {
+    this.sizes = sizes;
+    if (init) {
+      this.W = []; this.b = [];
+      for (let l = 0; l < sizes.length - 1; l++) {
+        this.W.push(this._heMat(sizes[l + 1], sizes[l]));
+        this.b.push(new Float64Array(sizes[l + 1]));
+      }
+    }
+    this._a = this.sizes.map(n => new Float64Array(n));
+    this._z = this.sizes.slice(1).map(n => new Float64Array(n));
+    this._resetOpt();
+    this.rev = (this.rev || 0) + 1;   // structure revision (views rebuild on change)
+  }
+  _heMat(rows, cols) {
+    const s = Math.sqrt(2 / cols);
+    return Array.from({ length: rows }, () => Float64Array.from({ length: cols }, () => randn() * s));
+  }
+  reinit() {
+    for (let l = 0; l < this.L; l++) {
+      this.W[l] = this._heMat(this.sizes[l + 1], this.sizes[l]);
+      this.b[l].fill(0);
+    }
+    this._resetOpt();
+  }
+
+  // forward pass into shared scratch buffers; returns logit.
+  forward(x0, x1, x2) {
+    const a = this._a, z = this._z, act = ACTS[this.act].f, L = this.L;
+    a[0][0] = x0; a[0][1] = x1; if (this.dim === 3) a[0][2] = x2;
+    for (let l = 0; l < L; l++) {
+      const W = this.W[l], bl = this.b[l], ain = a[l], zout = z[l], aout = a[l + 1];
+      const n = W.length, m = ain.length, last = l === L - 1;
+      for (let i = 0; i < n; i++) {
+        const row = W[i];
+        let s = bl[i];
+        for (let j = 0; j < m; j++) s += row[j] * ain[j];
+        zout[i] = s;
+        aout[i] = last ? s : act(s);
+      }
+    }
+    return z[L - 1][0];
+  }
+  // value used for the heatmap: output logit, or a selected neuron's (post-act, pre-act)
+  probeValue(sel) {
+    if (!sel) { const v = this._z[this.L - 1][0]; return v; }
+    return this._z[sel.l - 1][sel.i];   // pre-activation of the selected node
+  }
+
+  // ---------- structure edits ----------
+  addNeuron(l, keep) {  // l = index into sizes (hidden layer), 1..L-1
+    if (this.sizes[l] >= MAX_WIDTH) return false;
+    const fanIn = this.sizes[l - 1];
+    const heIn = Math.sqrt(2 / fanIn);
+    const newRow = Float64Array.from({ length: fanIn }, () => randn() * heIn);
+    this.W[l - 1].push(newRow);
+    this.b[l - 1] = Float64Array.from([...this.b[l - 1], 0]);
+    const newSize = this.sizes[l] + 1;
+    const heOut = Math.sqrt(2 / newSize);
+    this.W[l] = this.W[l].map(row => {
+      const nr = new Float64Array(newSize);
+      nr.set(row);
+      nr[newSize - 1] = keep ? 0 : randn() * heOut;   // zero out-weights ⇒ function unchanged
+      return nr;
+    });
+    this.sizes[l] = newSize;
+    this.setStructure(this.sizes.slice(), false);
+    return true;
+  }
+  removeNeuron(l, i) {
+    if (this.sizes[l] <= 1) return false;
+    if (i === undefined) i = this.sizes[l] - 1;
+    this.W[l - 1].splice(i, 1);
+    this.b[l - 1] = Float64Array.from([...this.b[l - 1]].filter((_, k) => k !== i));
+    this.W[l] = this.W[l].map(row => Float64Array.from([...row].filter((_, k) => k !== i)));
+    this.sizes[l] -= 1;
+    this.setStructure(this.sizes.slice(), false);
+    return true;
+  }
+  // insert a hidden layer after sizes-index p (p = 0..L-1): new layer feeds what W[p] fed.
+  insertLayer(p, keep) {
+    if (this.hiddenSizes.length >= MAX_HIDDEN_LAYERS) return false;
+    const n = this.sizes[p];              // width feeding the new layer
+    const Wnext = this.W[p], bnext = this.b[p];
+    let k, P, q, Wp, bp;
+    if (!keep) {
+      k = Math.min(4, MAX_WIDTH);
+      P = this._heMat(k, n); q = new Float64Array(k);
+      Wp = this._heMat(Wnext.length, k); bp = Float64Array.from(bnext);
+    } else if (this.act === 'relu' && p > 0) {
+      // after a hidden ReLU layer activations are ≥ 0, so relu(I·a) = a — exact identity
+      k = n; P = []; q = new Float64Array(k);
+      for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = 1; P.push(r); }
+      Wp = Wnext.map(r => Float64Array.from(r)); bp = Float64Array.from(bnext);
+    } else if (this.act === 'relu' || this.act === 'lrelu') {
+      // signals can be negative here: use x = (relu(x) − relu(−x)); lrelu(x) − lrelu(−x) = (1+s)x
+      k = Math.min(2 * n, MAX_WIDTH);
+      if (k < 2 * n) return this.insertLayer(p, false); // too wide to preserve → fall back
+      P = []; q = new Float64Array(k);
+      for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = 1; P.push(r); }
+      for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = -1; P.push(r); }
+      const g = 1 / (1 + (this.act === 'lrelu' ? LRELU_S : 0));
+      Wp = Wnext.map(row => {
+        const nr = new Float64Array(k);
+        for (let j = 0; j < n; j++) { nr[j] = row[j] * g; nr[n + j] = -row[j] * g; }
+        return nr;
+      });
+      bp = Float64Array.from(bnext);
+    } else if (this.act === 'linear') {
+      k = n; P = []; q = new Float64Array(k);
+      for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = 1; P.push(r); }
+      Wp = Wnext.map(r => Float64Array.from(r)); bp = Float64Array.from(bnext);
+    } else {
+      // tanh/sin: f(εx) ≈ εx ; sigmoid: σ(εx) ≈ ½ + εx/4  (near-identity)
+      const eps = 0.1;
+      k = n; P = []; q = new Float64Array(k);
+      for (let i = 0; i < n; i++) { const r = new Float64Array(n); r[i] = eps; P.push(r); }
+      const g = this.act === 'sigmoid' ? 4 / eps : 1 / eps;
+      Wp = Wnext.map(r => Float64Array.from(r, v => v * g));
+      bp = Float64Array.from(bnext);
+      if (this.act === 'sigmoid') {
+        for (let i = 0; i < Wp.length; i++) {
+          let s = 0; for (let j = 0; j < n; j++) s += Wp[i][j];
+          bp[i] -= 0.5 * s;
+        }
+      }
+    }
+    this.W.splice(p, 1, P, Wp);
+    this.b.splice(p, 1, q, bp);
+    this.sizes.splice(p + 1, 0, k);
+    this.setStructure(this.sizes.slice(), false);
+    return true;
+  }
+  removeLayer(l) {  // l = sizes index of a hidden layer; splice via composition (exact if linear)
+    if (this.hiddenSizes.length <= 1) return false;
+    const Wa = this.W[l - 1], Wb = this.W[l], ba = this.b[l - 1], bb = this.b[l];
+    const rows = Wb.length, cols = Wa[0] ? Wa[0].length : this.sizes[l - 1];
+    const Wc = [];
+    for (let i = 0; i < rows; i++) {
+      const r = new Float64Array(cols);
+      for (let j = 0; j < cols; j++) {
+        let s = 0;
+        for (let k = 0; k < Wa.length; k++) s += Wb[i][k] * Wa[k][j];
+        r[j] = s;
+      }
+      Wc.push(r);
+    }
+    const bc = new Float64Array(rows);
+    for (let i = 0; i < rows; i++) {
+      let s = bb[i];
+      for (let k = 0; k < Wa.length; k++) s += Wb[i][k] * ba[k];
+      bc[i] = s;
+    }
+    this.W.splice(l - 1, 2, Wc);
+    this.b.splice(l - 1, 2, bc);
+    this.sizes.splice(l, 1);
+    this.setStructure(this.sizes.slice(), false);
+    return true;
+  }
+  setDim(d, keep) {
+    if (d === this.dim) return;
+    const he = Math.sqrt(2 / d);
+    this.W[0] = this.W[0].map(row => {
+      const nr = new Float64Array(d);
+      for (let j = 0; j < Math.min(d, row.length); j++) nr[j] = row[j];
+      if (d > row.length && !keep) nr[d - 1] = randn() * he;
+      return nr;
+    });
+    this.dim = d;
+    this.sizes[0] = d;
+    this.setStructure(this.sizes.slice(), false);
+  }
+
+  // ---------- whole-boundary transforms ----------
+  // rotate boundary by R about point c:  W1 ← W1·Rᵀ, b1 ← b1 + (W1 − W1·Rᵀ)·c
+  rotateInput(R, c) {
+    const d = this.dim;
+    for (let i = 0; i < this.W[0].length; i++) {
+      const row = this.W[0][i], nr = new Float64Array(d);
+      for (let j = 0; j < d; j++) {
+        let s = 0;
+        for (let k = 0; k < d; k++) s += row[k] * R[k][j];  // (W·Rᵀ)_ij = Σ_k W_ik R_jk → use R[k][j] for Rᵀ
+        nr[j] = s;
+      }
+      let db = 0;
+      for (let k = 0; k < d; k++) db += (row[k] - nr[k]) * c[k];
+      this.b[0][i] += db;
+      this.W[0][i] = nr;
+    }
+  }
+  translateBoundary(t) {           // f(x−t): b1 ← b1 − W1·t
+    for (let i = 0; i < this.W[0].length; i++) {
+      let s = 0;
+      for (let k = 0; k < this.dim; k++) s += this.W[0][i][k] * t[k];
+      this.b[0][i] -= s;
+    }
+  }
+  scaleBoundary(f, c) {            // f((x−c)/f + c): W1 ← W1/f, b1 ← b1 + W1·c·(1 − 1/f)
+    for (let i = 0; i < this.W[0].length; i++) {
+      let wc = 0;
+      for (let k = 0; k < this.dim; k++) wc += this.W[0][i][k] * c[k];
+      this.b[0][i] += wc * (1 - 1 / f);
+      for (let k = 0; k < this.dim; k++) this.W[0][i][k] /= f;
+    }
+  }
+  scaleOutput(f) {                 // confidence sharpening
+    const l = this.L - 1;
+    for (const row of this.W[l]) for (let j = 0; j < row.length; j++) row[j] *= f;
+    for (let i = 0; i < this.b[l].length; i++) this.b[l][i] *= f;
+  }
+  zeroBiases() { for (const bl of this.b) bl.fill(0); }
+
+  // ---------- training (Adam on BCE-with-logits) ----------
+  _resetOpt() {
+    this._mW = this.W ? this.W.map(M => M.map(r => new Float64Array(r.length))) : null;
+    this._vW = this.W ? this.W.map(M => M.map(r => new Float64Array(r.length))) : null;
+    this._mB = this.b ? this.b.map(v => new Float64Array(v.length)) : null;
+    this._vB = this.b ? this.b.map(v => new Float64Array(v.length)) : null;
+    this._t = 0;
+  }
+  trainStep(data, lr) {
+    if (!data.length) return;
+    const L = this.L, act = ACTS[this.act];
+    const gW = this.W.map(M => M.map(r => new Float64Array(r.length)));
+    const gB = this.b.map(v => new Float64Array(v.length));
+    const deltas = this.sizes.slice(1).map(n => new Float64Array(n));
+    for (const pt of data) {
+      const logit = this.forward(pt.x, pt.y, pt.z);
+      const a = this._a, z = this._z;
+      deltas[L - 1][0] = sig(logit) - pt.label;
+      for (let l = L - 1; l >= 0; l--) {
+        const d = deltas[l], W = this.W[l], ain = a[l];
+        for (let i = 0; i < d.length; i++) {
+          const di = d[i], g = gW[l][i];
+          for (let j = 0; j < ain.length; j++) g[j] += di * ain[j];
+          gB[l][i] += di;
+        }
+        if (l > 0) {
+          const dp = deltas[l - 1], zp = z[l - 1];
+          for (let j = 0; j < dp.length; j++) {
+            let s = 0;
+            for (let i = 0; i < d.length; i++) s += W[i][j] * d[i];
+            dp[j] = s * act.df(zp[j]);
+          }
+        }
+      }
+    }
+    const n = data.length, b1 = 0.9, b2 = 0.999, eps = 1e-8;
+    this._t++;
+    const c1 = 1 - Math.pow(b1, this._t), c2 = 1 - Math.pow(b2, this._t);
+    for (let l = 0; l < L; l++) {
+      for (let i = 0; i < this.W[l].length; i++) {
+        const row = this.W[l][i], g = gW[l][i], m = this._mW[l][i], v = this._vW[l][i];
+        for (let j = 0; j < row.length; j++) {
+          const gr = g[j] / n;
+          m[j] = b1 * m[j] + (1 - b1) * gr;
+          v[j] = b2 * v[j] + (1 - b2) * gr * gr;
+          row[j] -= lr * (m[j] / c1) / (Math.sqrt(v[j] / c2) + eps);
+        }
+      }
+      const bl = this.b[l], g = gB[l], m = this._mB[l], v = this._vB[l];
+      for (let i = 0; i < bl.length; i++) {
+        const gr = g[i] / n;
+        m[i] = b1 * m[i] + (1 - b1) * gr;
+        v[i] = b2 * v[i] + (1 - b2) * gr * gr;
+        bl[i] -= lr * (m[i] / c1) / (Math.sqrt(v[i] / c2) + eps);
+      }
+    }
+  }
+  lossAcc(data) {
+    if (!data.length) return null;
+    let loss = 0, correct = 0;
+    for (const pt of data) {
+      const logit = this.forward(pt.x, pt.y, pt.z);
+      const yl = pt.label * logit;
+      // stable BCE-with-logits: log(1+e^{-yl'}) with y∈{0,1} → use ±logit
+      const zz = pt.label === 1 ? -logit : logit;
+      loss += zz > 30 ? zz : Math.log1p(Math.exp(zz));
+      if ((logit > 0) === (pt.label === 1)) correct++;
+    }
+    return { loss: loss / data.length, acc: correct / data.length };
+  }
+}
+
+// ---------- datasets ----------
+function makeData(type, dim) {
+  const pts = [];
+  const N = dim === 3 ? 260 : 220;
+  const dir = dim === 3 ? [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)] : [Math.SQRT1_2, Math.SQRT1_2];
+  const push = (x, y, z, label) => pts.push({ x, y, z: dim === 3 ? z : 0, label });
+  if (type === 'none') return pts;
+  for (let i = 0; i < N; i++) {
+    const label = i % 2;
+    if (type === 'blobs') {
+      const s = label ? 1.3 : -1.3;
+      push(s * dir[0] + randn() * 0.62, s * dir[1] + randn() * 0.62, s * (dir[2] || 0) + randn() * 0.62, label);
+    } else if (type === 'circles') {
+      if (label === 0) push(randn() * 0.55, randn() * 0.55, randn() * 0.55, 0);
+      else {
+        const r = 1.9 + randn() * 0.18;
+        if (dim === 3) {
+          let vx = randn(), vy = randn(), vz = randn();
+          const nn = Math.hypot(vx, vy, vz) || 1;
+          push(r * vx / nn, r * vy / nn, r * vz / nn, 1);
+        } else {
+          const th = Math.random() * 2 * Math.PI;
+          push(r * Math.cos(th), r * Math.sin(th), 0, 1);
+        }
+      }
+    } else if (type === 'xor') {
+      const x = (Math.random() * 2 - 1) * 2.3, y = (Math.random() * 2 - 1) * 2.3,
+            z = (Math.random() * 2 - 1) * 2.3;
+      const s = dim === 3 ? x * y * z : x * y;
+      push(x, y, z, s > 0 ? 1 : 0);
+    } else if (type === 'spiral') {
+      const t = i / N, arm = label;
+      const th = t * 3.6 * Math.PI + arm * Math.PI;
+      if (dim === 3) {
+        const r = 1.55;
+        push(r * Math.cos(th) + randn() * 0.12, r * Math.sin(th) + randn() * 0.12, (t - 0.5) * 4.4 + randn() * 0.12, label);
+      } else {
+        const r = 0.25 + 2.2 * t;
+        push(r * Math.cos(th) + randn() * 0.1, r * Math.sin(th) + randn() * 0.1, 0, label);
+      }
+    }
+  }
+  return pts;
+}
+
+// ---------- global state ----------
+const net = new Net(2, [5, 4]);
+const state = {
+  dataset: 'circles',
+  data: makeData('circles', 2),
+  sel: null,            // {l (sizes index ≥1), i}
+  hover: null,          // {type:'edge'|'node', l, i, j}
+  training: false,
+  lr: 0.02,
+  showPoints: true, showPlanes: true, showContour: true,
+  initKeep: () => document.getElementById('init-keep').checked,
+};
+const view2d = { cx: 0, cy: 0, scale: 90 };      // world→px
+const R3 = 3;                                    // 3-D field half-extent
+
+// dirty-flags + progressive resolution
+let dirtyField = true, dirtyNet = true, hiTimer = null;
+function markDirty() {
+  dirtyField = true; dirtyNet = true;
+  if (hiTimer) clearTimeout(hiTimer);
+  hiTimer = setTimeout(() => { hiRes = true; dirtyField = true; }, 220);
+  hiRes = false;
+}
+let hiRes = true;
+
+// =========================================================================
+//  2-D boundary view
+// =========================================================================
+const wrap = document.getElementById('boundary-wrap');
+const cv2 = document.getElementById('canvas2d');
+const ctx2 = cv2.getContext('2d');
+const heatCv = document.createElement('canvas');
+const heatCtx = heatCv.getContext('2d');
+let cGrid = null, cGx = 0, cGy = 0, cX0 = 0, cX1 = 0, cY0 = 0, cY1 = 0; // contour grid cache
+
+const w2s = (x, y) => [(x - view2d.cx) * view2d.scale + cv2.width / 2 / DPR,
+                       (view2d.cy - y) * view2d.scale + cv2.height / 2 / DPR];
+const s2w = (px, py) => [(px - cv2.width / 2 / DPR) / view2d.scale + view2d.cx,
+                         view2d.cy - (py - cv2.height / 2 / DPR) / view2d.scale];
+let DPR = window.devicePixelRatio || 1;
+
+function sizeCanvas(c, el) {
+  DPR = window.devicePixelRatio || 1;
+  const r = el.getBoundingClientRect();
+  const w = Math.max(2, Math.round(r.width * DPR)), h = Math.max(2, Math.round(r.height * DPR));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; return true; }
+  return false;
+}
+
+function render2D() {
+  sizeCanvas(cv2, wrap);
+  const W = cv2.width / DPR, H = cv2.height / DPR;
+  ctx2.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  if (dirtyField) {
+    const G = hiRes ? 240 : 110;
+    const gx = G, gy = Math.max(8, Math.round(G * H / W));
+    heatCv.width = gx; heatCv.height = gy;
+    const img = heatCtx.createImageData(gx, gy);
+    const d = img.data;
+    const [x0, y1] = s2w(0, 0), [x1, y0] = s2w(W, H);
+    cX0 = x0; cX1 = x1; cY0 = y0; cY1 = y1; cGx = gx; cGy = gy;
+    if (!cGrid || cGrid.length !== gx * gy) cGrid = new Float32Array(gx * gy);
+    const sel = state.sel;
+    let p = 0;
+    for (let j = 0; j < gy; j++) {
+      const wy = y1 - (j + 0.5) / gy * (y1 - y0);
+      for (let i = 0; i < gx; i++) {
+        const wx = x0 + (i + 0.5) / gx * (x1 - x0);
+        net.forward(wx, wy, 0);
+        const v = net.probeValue(sel);
+        cGrid[j * gx + i] = v;
+        const t = sel ? 0.5 + 0.5 * Math.tanh(0.7 * v) : sig(v);
+        // compress toward the midpoint so saturated regions stay paler than the data dots
+        const li = clamp(Math.round((0.2 + 0.6 * t) * 255), 0, 255) * 3;
+        d[p++] = LUT[li]; d[p++] = LUT[li + 1]; d[p++] = LUT[li + 2]; d[p++] = 255;
+      }
+    }
+    heatCtx.putImageData(img, 0, 0);
+    dirtyField = false;
+  }
+  ctx2.imageSmoothingEnabled = true;
+  ctx2.drawImage(heatCv, 0, 0, W, H);
+
+  // axes
+  ctx2.strokeStyle = 'rgba(18,18,18,0.14)';
+  ctx2.lineWidth = 1;
+  const [ox, oy] = w2s(0, 0);
+  ctx2.beginPath(); ctx2.moveTo(0, oy); ctx2.lineTo(W, oy); ctx2.moveTo(ox, 0); ctx2.lineTo(ox, H); ctx2.stroke();
+  // unit ticks
+  ctx2.fillStyle = 'rgba(18,18,18,0.40)';
+  ctx2.font = '10px Jost, system-ui';
+  for (const u of [-2, -1, 1, 2]) {
+    const [tx] = w2s(u, 0); ctx2.fillRect(tx - 0.5, oy - 3, 1, 6); ctx2.fillText(u, tx + 2, oy - 4);
+    const [, ty] = w2s(0, u); ctx2.fillRect(ox - 3, ty - 0.5, 6, 1); ctx2.fillText(u, ox + 4, ty + 3);
+  }
+
+  // decision boundary contour (marching squares on cached grid)
+  if (state.showContour && cGrid) {
+    ctx2.strokeStyle = state.sel ? 'rgba(18,18,18,0.55)' : 'rgba(18,18,18,0.9)';
+    ctx2.lineWidth = state.sel ? 1.2 : 1.8;
+    if (state.sel) ctx2.setLineDash([5, 4]);
+    ctx2.beginPath();
+    marchingSquares(cGrid, cGx, cGy, cX0, cX1, cY0, cY1, (ax, ay, bx, by) => {
+      const [sx, sy] = w2s(ax, ay), [ex, ey] = w2s(bx, by);
+      ctx2.moveTo(sx, sy); ctx2.lineTo(ex, ey);
+    });
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+  }
+
+  // data points
+  if (state.showPoints) {
+    for (const pt of state.data) {
+      const [px, py] = w2s(pt.x, pt.y);
+      if (px < -8 || py < -8 || px > W + 8 || py > H + 8) continue;
+      ctx2.beginPath(); ctx2.arc(px, py, 3.6, 0, 7);
+      ctx2.fillStyle = pt.label ? '#d42a1f' : '#1d3f91';
+      ctx2.fill();
+      ctx2.lineWidth = 1.6; ctx2.strokeStyle = '#f3efe4'; ctx2.stroke();
+    }
+  }
+
+  // layer-1 hyperplane handles
+  if (state.showPlanes && net.dim === 2) drawPlanes(W, H);
+
+  // rotate ring
+  drawRing(W, H);
+}
+
+function marchingSquares(V, gx, gy, x0, x1, y0, y1, emit) {
+  // grid value V[j*gx+i] sampled at pixel centers; j=0 is TOP (y = y1 side)
+  const dx = (x1 - x0) / gx, dy = (y1 - y0) / gy;
+  const X = i => x0 + (i + 0.5) * dx;
+  const Y = j => y1 - (j + 0.5) * dy;
+  for (let j = 0; j < gy - 1; j++) {
+    for (let i = 0; i < gx - 1; i++) {
+      const a = V[j * gx + i], b = V[j * gx + i + 1], c = V[(j + 1) * gx + i + 1], d0 = V[(j + 1) * gx + i];
+      let m = 0;
+      if (a > 0) m |= 1; if (b > 0) m |= 2; if (c > 0) m |= 4; if (d0 > 0) m |= 8;
+      if (m === 0 || m === 15) continue;
+      const e0 = () => [X(i) + dx * (a / (a - b)), Y(j)];
+      const e1 = () => [X(i + 1), Y(j) - dy * (b / (b - c))];
+      const e2 = () => [X(i) + dx * (d0 / (d0 - c)), Y(j + 1)];
+      const e3 = () => [X(i), Y(j) - dy * (a / (a - d0))];
+      const seg = (p, q) => { const A = p(), B = q(); emit(A[0], A[1], B[0], B[1]); };
+      switch (m) {
+        case 1: case 14: seg(e0, e3); break;
+        case 2: case 13: seg(e0, e1); break;
+        case 3: case 12: seg(e3, e1); break;
+        case 4: case 11: seg(e1, e2); break;
+        case 6: case 9:  seg(e0, e2); break;
+        case 7: case 8:  seg(e3, e2); break;
+        case 5:  seg(e0, e3); seg(e1, e2); break;
+        case 10: seg(e0, e1); seg(e3, e2); break;
+      }
+    }
+  }
+}
+
+// ----- hyperplane overlay (2-D, layer 1) -----
+const ARROW_SCALE = 0.8;   // world units per unit |w|
+function planeGeo(i) {
+  const w = net.W[0][i], b = net.b[0][i];
+  const n2 = w[0] * w[0] + w[1] * w[1];
+  if (n2 < 1e-9) return null;
+  const c = [view2d.cx, view2d.cy];
+  const t = (w[0] * c[0] + w[1] * c[1] + b) / n2;
+  const p = [c[0] - t * w[0], c[1] - t * w[1]];          // anchor: closest point to view center
+  const len = Math.sqrt(n2);
+  const d = [-w[1] / len, w[0] / len];                   // line direction
+  return { w, b, p, d, len };
+}
+function drawPlanes(W, H) {
+  const ext = Math.hypot(W, H) / view2d.scale;
+  const hov = state.hover;
+  for (let i = 0; i < net.sizes[1]; i++) {
+    const g = planeGeo(i);
+    if (!g) continue;
+    const active = (state.sel && state.sel.l === 1 && state.sel.i === i) ||
+      (hov && hov.type === 'node' && hov.l === 1 && hov.i === i) ||
+      (hov && hov.type === 'plane' && hov.i === i) ||
+      (hov && hov.type === 'ptip' && hov.i === i);
+    const [ax, ay] = w2s(g.p[0] - g.d[0] * ext, g.p[1] - g.d[1] * ext);
+    const [bx, by] = w2s(g.p[0] + g.d[0] * ext, g.p[1] + g.d[1] * ext);
+    ctx2.beginPath(); ctx2.moveTo(ax, ay); ctx2.lineTo(bx, by);
+    ctx2.strokeStyle = active ? 'rgba(18,18,18,0.9)' : 'rgba(46,44,40,0.38)';
+    ctx2.lineWidth = active ? 1.6 : 1;
+    ctx2.setLineDash(active ? [] : [6, 5]);
+    ctx2.stroke(); ctx2.setLineDash([]);
+    // anchor dot + weight-vector arrow (always drawn, so its tip is always grabbable)
+    const [px, py] = w2s(g.p[0], g.p[1]);
+    const tip = [g.p[0] + g.w[0] * ARROW_SCALE, g.p[1] + g.w[1] * ARROW_SCALE];
+    const [tx, ty] = w2s(tip[0], tip[1]);
+    const ink = active ? 'rgba(18,18,18,0.92)' : 'rgba(46,44,40,0.45)';
+    ctx2.beginPath(); ctx2.moveTo(px, py); ctx2.lineTo(tx, ty);
+    ctx2.strokeStyle = ink; ctx2.lineWidth = active ? 1.7 : 1.1; ctx2.stroke();
+    ctx2.beginPath(); ctx2.arc(px, py, active ? 4 : 3, 0, 7);
+    ctx2.fillStyle = ink; ctx2.fill();
+    ctx2.beginPath(); ctx2.arc(tx, ty, active ? 5.5 : 4.5, 0, 7);
+    ctx2.fillStyle = '#f3efe4'; ctx2.fill();
+    ctx2.strokeStyle = ink; ctx2.lineWidth = active ? 1.7 : 1.1; ctx2.stroke();
+    if (active) {
+      ctx2.fillStyle = '#121212'; ctx2.font = '10.5px Jost, system-ui';
+      ctx2.fillText(`h¹${sub(i + 1)}`, px + 7, py - 7);
+    }
+  }
+}
+const SUBS = '₁₂₃₄₅₆₇₈₉';
+const sub = n => (n <= 9 ? SUBS[n - 1] : '₁' + SUBS[(n - 11)]) || n;
+
+// ----- rotate ring -----
+function ringR(W, H) { return Math.min(W, H) * 0.44; }
+function drawRing(W, H) {
+  if (net.dim !== 2) return;
+  const r = ringR(W, H);
+  const on = state.hover && state.hover.type === 'ring';
+  ctx2.beginPath(); ctx2.arc(W / 2, H / 2, r, 0, 7);
+  ctx2.strokeStyle = on ? 'rgba(18,18,18,0.45)' : 'rgba(18,18,18,0.12)';
+  ctx2.lineWidth = on ? 3 : 2;
+  ctx2.setLineDash([2, 7]); ctx2.stroke(); ctx2.setLineDash([]);
+  if (on) {
+    ctx2.fillStyle = 'rgba(18,18,18,0.65)'; ctx2.font = '11px Jost, system-ui';
+    ctx2.fillText('drag to rotate boundary', W / 2 - 60, H / 2 - r - 8);
+  }
+}
+
+// ----- 2-D interactions -----
+let drag2 = null;
+cv2.addEventListener('pointerdown', e => {
+  const rect = cv2.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const hit = hit2D(mx, my, rect);
+  cv2.setPointerCapture(e.pointerId);
+  if (hit && hit.type === 'ptip') {
+    drag2 = { type: 'ptip', i: hit.i, p: planeGeo(hit.i).p };
+  } else if (hit && hit.type === 'plane') {
+    const g = planeGeo(hit.i);
+    const [wx, wy] = s2w(mx, my);
+    const s0 = (g.w[0] * wx + g.w[1] * wy + g.b) / g.len;
+    drag2 = { type: 'plane', i: hit.i, s0 };
+  } else if (hit && hit.type === 'ring') {
+    drag2 = { type: 'ring', a0: Math.atan2(my - rect.height / 2, mx - rect.width / 2) };
+  } else {
+    drag2 = { type: 'pan', mx, my, cx: view2d.cx, cy: view2d.cy };
+  }
+  e.preventDefault();
+});
+cv2.addEventListener('pointermove', e => {
+  const rect = cv2.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (!drag2) {
+    const hit = hit2D(mx, my, rect);
+    const prev = state.hover;
+    state.hover = hit;
+    cv2.style.cursor = hit ? (hit.type === 'ring' ? 'grab' : 'move') : 'default';
+    if (hit && hit.type === 'plane') showTip(e, `h¹${sub(hit.i + 1)}: w=(${fmt(net.W[0][hit.i][0])}, ${fmt(net.W[0][hit.i][1])})  b=${fmt(net.b[0][hit.i])}`);
+    else if (hit && hit.type === 'ptip') showTip(e, `drag to rotate / scale w of h¹${sub(hit.i + 1)}`);
+    else hideTip();
+    if (JSON.stringify(prev) !== JSON.stringify(state.hover)) { dirtyNet = true; needsDraw2 = true; }
+    return;
+  }
+  const [wx, wy] = s2w(mx, my);
+  if (drag2.type === 'pan') {
+    view2d.cx = drag2.cx - (mx - drag2.mx) / view2d.scale;
+    view2d.cy = drag2.cy + (my - drag2.my) / view2d.scale;
+    markDirty();
+  } else if (drag2.type === 'ptip') {
+    const p = drag2.p;
+    let nw = [(wx - p[0]) / ARROW_SCALE, (wy - p[1]) / ARROW_SCALE];
+    const nn = Math.hypot(nw[0], nw[1]);
+    if (nn < 1e-3) return;
+    net.W[0][drag2.i][0] = nw[0]; net.W[0][drag2.i][1] = nw[1];
+    net.b[0][drag2.i] = -(nw[0] * p[0] + nw[1] * p[1]);
+    showTip(e, `w=(${fmt(nw[0])}, ${fmt(nw[1])})  |w|=${fmt(nn)}`);
+    markDirty();
+  } else if (drag2.type === 'plane') {
+    const w = net.W[0][drag2.i];
+    const len = Math.hypot(w[0], w[1]);
+    net.b[0][drag2.i] = drag2.s0 * len - (w[0] * wx + w[1] * wy);
+    showTip(e, `b=${fmt(net.b[0][drag2.i])}`);
+    markDirty();
+  } else if (drag2.type === 'ring') {
+    const a = Math.atan2(my - rect.height / 2, mx - rect.width / 2);
+    let da = a - drag2.a0;
+    if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    drag2.a0 = a;
+    const th = -da; // screen y is flipped
+    const R = [[Math.cos(th), -Math.sin(th)], [Math.sin(th), Math.cos(th)]];
+    net.rotateInput(R, [view2d.cx, view2d.cy]);
+    markDirty();
+  }
+});
+const end2 = e => { drag2 = null; hideTip(); };
+cv2.addEventListener('pointerup', end2);
+cv2.addEventListener('pointercancel', end2);
+cv2.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = cv2.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const [wx, wy] = s2w(mx, my);
+  const f = Math.exp(-e.deltaY * 0.0015);
+  view2d.scale = clamp(view2d.scale * f, 8, 4000);
+  const [wx2, wy2] = s2w(mx, my);
+  view2d.cx += wx - wx2; view2d.cy += wy - wy2;
+  markDirty();
+}, { passive: false });
+
+function hit2D(mx, my, rect) {
+  if (net.dim !== 2) return null;
+  // arrow tips are always drawn, so they are always grabbable (tips win over line bodies)
+  if (state.showPlanes) {
+    for (let i = 0; i < net.sizes[1]; i++) {
+      const g = planeGeo(i);
+      if (!g) continue;
+      const tip = [g.p[0] + g.w[0] * ARROW_SCALE, g.p[1] + g.w[1] * ARROW_SCALE];
+      const [tx, ty] = w2s(tip[0], tip[1]);
+      if (Math.hypot(mx - tx, my - ty) < 10) return { type: 'ptip', i };
+    }
+    for (let i = 0; i < net.sizes[1]; i++) {
+      const g = planeGeo(i);
+      if (!g) continue;
+      const [wx, wy] = s2w(mx, my);
+      const dist = Math.abs(g.w[0] * wx + g.w[1] * wy + g.b) / g.len * view2d.scale;
+      if (dist < 6) return { type: 'plane', i };
+    }
+  }
+  const r = ringR(rect.width, rect.height);
+  const dc = Math.hypot(mx - rect.width / 2, my - rect.height / 2);
+  if (Math.abs(dc - r) < 9) return { type: 'ring' };
+  return null;
+}
+
+// =========================================================================
+//  3-D boundary view  (three.js core via CDN, custom orbit + marching tetrahedra)
+// =========================================================================
+const cv3 = document.getElementById('canvas3d');
+let three = null;   // {THREE, renderer, scene, camera, surfGeo, meshF, meshB, ptsMesh, ...}
+const orbit = { theta: 0.75, phi: 1.1, dist: 10.5 };
+let needsDraw3 = true;
+
+async function initThree() {
+  if (three) return three;
+  const THREE = await import('./three.module.min.js');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv3, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf3efe4);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc9c2b0, 1.0));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.4);
+  dl.position.set(4, 6, 8);
+  scene.add(dl);
+  const dl2 = new THREE.DirectionalLight(0x8899bb, 0.5);
+  dl2.position.set(-5, -4, -6);
+  scene.add(dl2);
+  // bounding box + axes
+  const box = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * R3, 2 * R3, 2 * R3)),
+    new THREE.LineBasicMaterial({ color: 0x121212 }));
+  scene.add(box);
+  const axGeo = new THREE.BufferGeometry();
+  axGeo.setAttribute('position', new THREE.Float32BufferAttribute(
+    [-R3, 0, 0, R3, 0, 0, 0, -R3, 0, 0, R3, 0, 0, 0, -R3, 0, 0, R3], 3));
+  scene.add(new THREE.LineSegments(axGeo, new THREE.LineBasicMaterial({ color: 0xb9b19c })));
+
+  const surfGeo = new THREE.BufferGeometry();
+  surfGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+  surfGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(0), 3));
+  const matF = new THREE.MeshLambertMaterial({ color: 0xd42a1f, side: THREE.FrontSide, transparent: true, opacity: 0.62, depthWrite: false });
+  const matB = new THREE.MeshLambertMaterial({ color: 0x1d3f91, side: THREE.BackSide, transparent: true, opacity: 0.62, depthWrite: false });
+  const meshF = new THREE.Mesh(surfGeo, matF);
+  const meshB = new THREE.Mesh(surfGeo, matB);
+  meshB.renderOrder = 1; meshF.renderOrder = 2;   // back faces first, then front
+  scene.add(meshF); scene.add(meshB);
+
+  const ptGeo = new THREE.SphereGeometry(0.065, 10, 8);
+  const ptMat = new THREE.MeshLambertMaterial();
+  let ptsMesh = null;
+  three = {
+    THREE, renderer, scene, camera, surfGeo, ptGeo, ptMat,
+    setPoints(data) {
+      if (ptsMesh) { scene.remove(ptsMesh); ptsMesh.dispose?.(); }
+      ptsMesh = new THREE.InstancedMesh(ptGeo, ptMat, Math.max(1, data.length));
+      const M = new THREE.Matrix4();
+      const c0 = new THREE.Color(0x1d3f91), c1 = new THREE.Color(0xd42a1f);
+      data.forEach((pt, i) => {
+        M.makeTranslation(pt.x, pt.y, pt.z);
+        ptsMesh.setMatrixAt(i, M);
+        ptsMesh.setColorAt(i, pt.label ? c1 : c0);
+      });
+      ptsMesh.count = data.length;
+      ptsMesh.visible = data.length > 0 && state.showPoints;
+      scene.add(ptsMesh);
+      this.ptsMesh = ptsMesh;
+    },
+  };
+  three.setPoints(state.data);
+  return three;
+}
+
+// 6-tetrahedra decomposition of a cube (indices into cube corners 0..7)
+const CUBE_OFF = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
+const TETS = [[0,1,2,6],[0,2,3,6],[0,3,7,6],[0,7,4,6],[0,4,5,6],[0,5,1,6]];
+
+let fieldBuf = null;
+function rebuild3D() {
+  if (!three) return;
+  const N = hiRes ? 46 : 30;
+  const step = 2 * R3 / (N - 1);
+  const sel = state.sel;
+  if (!fieldBuf || fieldBuf.length !== N * N * N) fieldBuf = new Float32Array(N * N * N);
+  const F = fieldBuf;
+  const idx = (i, j, k) => (k * N + j) * N + i;
+  for (let k = 0; k < N; k++) {
+    const z = -R3 + k * step;
+    for (let j = 0; j < N; j++) {
+      const y = -R3 + j * step;
+      for (let i = 0; i < N; i++) {
+        net.forward(-R3 + i * step, y, z);
+        F[idx(i, j, k)] = net.probeValue(sel);
+      }
+    }
+  }
+  // gradient (central differences) for smooth normals + orientation
+  const grad = (i, j, k, out) => {
+    const i0 = Math.max(i - 1, 0), i1 = Math.min(i + 1, N - 1);
+    const j0 = Math.max(j - 1, 0), j1 = Math.min(j + 1, N - 1);
+    const k0 = Math.max(k - 1, 0), k1 = Math.min(k + 1, N - 1);
+    out[0] = (F[idx(i1, j, k)] - F[idx(i0, j, k)]) / ((i1 - i0) * step);
+    out[1] = (F[idx(i, j1, k)] - F[idx(i, j0, k)]) / ((j1 - j0) * step);
+    out[2] = (F[idx(i, j, k1)] - F[idx(i, j, k0)]) / ((k1 - k0) * step);
+  };
+  const pos = [], nrm = [];
+  const ga = [0, 0, 0], gb = [0, 0, 0];
+  const P = new Array(8), V = new Array(8), GI = new Array(8);
+  const edge = (a, b, out, nout) => {
+    const va = V[a], vb = V[b];
+    const t = va / (va - vb);
+    const A = P[a], B = P[b];
+    out[0] = A[0] + t * (B[0] - A[0]); out[1] = A[1] + t * (B[1] - A[1]); out[2] = A[2] + t * (B[2] - A[2]);
+    grad(...GI[a], ga); grad(...GI[b], gb);
+    nout[0] = ga[0] + t * (gb[0] - ga[0]); nout[1] = ga[1] + t * (gb[1] - ga[1]); nout[2] = ga[2] + t * (gb[2] - ga[2]);
+  };
+  const p1 = [0,0,0], p2 = [0,0,0], p3 = [0,0,0], p4 = [0,0,0];
+  const n1 = [0,0,0], n2 = [0,0,0], n3 = [0,0,0], n4 = [0,0,0];
+  const pushTri = (A, B, C, NA, NB, NC) => {
+    // orient so triangle normal ≈ field gradient (front face → positive side)
+    const ux = B[0]-A[0], uy = B[1]-A[1], uz = B[2]-A[2];
+    const vx = C[0]-A[0], vy = C[1]-A[1], vz = C[2]-A[2];
+    const nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const g0 = NA[0]+NB[0]+NC[0], g1 = NA[1]+NB[1]+NC[1], g2 = NA[2]+NB[2]+NC[2];
+    if (nx*g0 + ny*g1 + nz*g2 < 0) { const T = B; B = C; C = T; const TN = NB; NB = NC; NC = TN; }
+    pos.push(A[0],A[1],A[2], B[0],B[1],B[2], C[0],C[1],C[2]);
+    const nrmz = (Q) => { const l = Math.hypot(Q[0],Q[1],Q[2]) || 1; nrm.push(Q[0]/l, Q[1]/l, Q[2]/l); };
+    nrmz(NA); nrmz(NB); nrmz(NC);
+  };
+  for (let k = 0; k < N - 1; k++) for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+    let anyNeg = false, anyPos = false;
+    for (let c = 0; c < 8; c++) {
+      const o = CUBE_OFF[c];
+      const ii = i + o[0], jj = j + o[1], kk = k + o[2];
+      const v = F[idx(ii, jj, kk)];
+      V[c] = v; GI[c] = [ii, jj, kk];
+      P[c] = [-R3 + ii * step, -R3 + jj * step, -R3 + kk * step];
+      if (v > 0) anyPos = true; else anyNeg = true;
+    }
+    if (!anyPos || !anyNeg) continue;
+    for (const T of TETS) {
+      const posv = [], negv = [];
+      for (const c of T) (V[c] > 0 ? posv : negv).push(c);
+      if (posv.length === 0 || posv.length === 4) continue;
+      if (posv.length === 1 || posv.length === 3) {
+        const lone = posv.length === 1 ? posv[0] : negv[0];
+        const others = T.filter(c => c !== lone);
+        edge(lone, others[0], p1, n1); edge(lone, others[1], p2, n2); edge(lone, others[2], p3, n3);
+        pushTri([...p1], [...p2], [...p3], [...n1], [...n2], [...n3]);
+      } else {
+        edge(posv[0], negv[0], p1, n1); edge(posv[0], negv[1], p2, n2);
+        edge(posv[1], negv[1], p3, n3); edge(posv[1], negv[0], p4, n4);
+        pushTri([...p1], [...p2], [...p3], [...n1], [...n2], [...n3]);
+        pushTri([...p1], [...p3], [...p4], [...n1], [...n3], [...n4]);
+      }
+    }
+  }
+  const g = three.surfGeo;
+  g.setAttribute('position', new three.THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new three.THREE.BufferAttribute(new Float32Array(nrm), 3));
+  g.computeBoundingSphere();
+  needsDraw3 = true;
+}
+
+function render3D() {
+  if (!three) return;
+  const r = wrap.getBoundingClientRect();
+  const w = Math.max(2, Math.round(r.width)), h = Math.max(2, Math.round(r.height));
+  const size = new three.THREE.Vector2();
+  three.renderer.getSize(size);
+  if (size.x !== w || size.y !== h) {
+    three.renderer.setSize(w, h, false);
+    three.camera.aspect = w / h;
+    three.camera.updateProjectionMatrix();
+    needsDraw3 = true;
+  }
+  if (dirtyField) { rebuild3D(); dirtyField = false; }
+  if (needsDraw3) {
+    const { camera } = three;
+    const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
+    camera.position.set(orbit.dist * sp * Math.cos(orbit.theta),
+                        orbit.dist * sp * Math.sin(orbit.theta),
+                        orbit.dist * cp);
+    camera.lookAt(0, 0, 0);
+    three.renderer.render(three.scene, camera);
+    needsDraw3 = false;
+  }
+}
+let drag3 = null;
+cv3.addEventListener('pointerdown', e => { drag3 = { x: e.clientX, y: e.clientY }; cv3.setPointerCapture(e.pointerId); });
+cv3.addEventListener('pointermove', e => {
+  if (!drag3) return;
+  orbit.theta -= (e.clientX - drag3.x) * 0.008;
+  orbit.phi = clamp(orbit.phi - (e.clientY - drag3.y) * 0.008, 0.05, Math.PI - 0.05);
+  drag3 = { x: e.clientX, y: e.clientY };
+  needsDraw3 = true;
+});
+cv3.addEventListener('pointerup', () => drag3 = null);
+cv3.addEventListener('pointercancel', () => drag3 = null);
+cv3.addEventListener('wheel', e => {
+  e.preventDefault();
+  orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.0012), 3.5, 40);
+  needsDraw3 = true;
+}, { passive: false });
+
+// =========================================================================
+//  DAG view
+// =========================================================================
+const dagWrap = document.getElementById('dag-wrap');
+const dagCv = document.getElementById('dag-canvas');
+const dagCtx = dagCv.getContext('2d');
+let dagUI = [];      // clickable regions {x,y,w,h,cb,tip}
+let dagNodes = [];   // [layer][i] = {x, y}
+const NODE_R = 13;
+
+function dagLayout(W, H) {
+  const L = net.sizes.length;
+  dagNodes = [];
+  const padX = 46, topPad = 44, botPad = 14;
+  for (let l = 0; l < L; l++) {
+    const x = L === 1 ? W / 2 : padX + (W - 2 * padX) * (l / (L - 1));
+    const n = net.sizes[l];
+    const gap = Math.min(42, (H - topPad - botPad) / Math.max(n, 1));
+    const y0 = topPad + (H - topPad - botPad) / 2 - gap * (n - 1) / 2;
+    dagNodes.push(Array.from({ length: n }, (_, i) => ({ x, y: y0 + i * gap })));
+  }
+}
+function drawDag() {
+  sizeCanvas(dagCv, dagWrap);
+  const W = dagCv.width / DPR, H = dagCv.height / DPR;
+  dagCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  dagCtx.clearRect(0, 0, W, H);
+  dagLayout(W, H);
+  dagUI = [];
+  const hov = state.hover;
+
+  // edges
+  for (let l = 0; l < net.L; l++) {
+    for (let i = 0; i < net.sizes[l + 1]; i++) {
+      for (let j = 0; j < net.sizes[l]; j++) {
+        const w = net.W[l][i][j];
+        const A = dagNodes[l][j], B = dagNodes[l + 1][i];
+        const isHov = hov && hov.type === 'edge' && hov.l === l && hov.i === i && hov.j === j;
+        const mag = Math.abs(w);
+        dagCtx.beginPath();
+        dagCtx.moveTo(A.x + NODE_R, A.y);
+        dagCtx.lineTo(B.x - NODE_R, B.y);
+        dagCtx.lineWidth = isHov ? clamp(mag * 2.2, 1.5, 8) + 1.5 : clamp(mag * 2.2, 0.6, 8);
+        const alpha = isHov ? 1 : clamp(0.25 + mag * 0.5, 0.25, 0.95);
+        dagCtx.strokeStyle = w >= 0 ? `rgba(212,42,31,${alpha})` : `rgba(29,63,145,${alpha})`;
+        dagCtx.stroke();
+      }
+    }
+  }
+  // nodes
+  const selN = state.sel;
+  for (let l = 0; l < net.sizes.length; l++) {
+    for (let i = 0; i < net.sizes[l]; i++) {
+      const N0 = dagNodes[l][i];
+      const isIn = l === 0, isOut = l === net.sizes.length - 1;
+      const isHov = (hov && hov.type === 'node' && hov.l === l && hov.i === i) ||
+        (hov && (hov.type === 'plane' || hov.type === 'ptip') && l === 1 && hov.i === i);
+      const isSel = selN && selN.l === l && selN.i === i;
+      dagCtx.beginPath(); dagCtx.arc(N0.x, N0.y, NODE_R, 0, 7);
+      dagCtx.fillStyle = isIn ? '#e7e1d1' : lutCSS(weightT(net.b[l - 1][i]));
+      dagCtx.fill();
+      dagCtx.lineWidth = isSel ? 2.4 : (isHov ? 2 : 1);
+      dagCtx.strokeStyle = isSel ? '#121212' : (isHov ? 'rgba(18,18,18,0.75)' : 'rgba(18,18,18,0.28)');
+      dagCtx.stroke();
+      dagCtx.fillStyle = isIn ? '#2e2c28' : (Math.abs(net.b[l - 1][i]) > 2 ? '#ffffff' : '#2e2c28');
+      dagCtx.font = '10.5px Jost, system-ui';
+      dagCtx.textAlign = 'center'; dagCtx.textBaseline = 'middle';
+      const label = isIn ? ['x', 'y', 'z'][i] : (isOut ? 'ŷ' : `h${l}${sub(i + 1)}`);
+      dagCtx.fillText(label, N0.x, N0.y + 0.5);
+    }
+  }
+  // column headers + buttons
+  dagCtx.textAlign = 'center'; dagCtx.textBaseline = 'middle';
+  for (let l = 0; l < net.sizes.length; l++) {
+    const x = dagNodes[l][0].x;
+    const isHidden = l > 0 && l < net.sizes.length - 1;
+    dagCtx.fillStyle = '#5b5850'; dagCtx.font = '10.5px Jost, system-ui';
+    const name = l === 0 ? 'input' : (l === net.sizes.length - 1 ? 'output' : `layer ${l}`);
+    dagCtx.fillText(name, x, 10);
+    if (isHidden) {
+      const bw = 15, y = 20;
+      mkBtn(x - bw - 10, y, bw, '−', () => structOp(() => net.removeNeuron(l)), 'remove a neuron', net.sizes[l] <= 1);
+      mkBtn(x - bw / 2 - 1, y, bw, '+', () => structOp(() => net.addNeuron(l, state.initKeep())), 'add a neuron', net.sizes[l] >= MAX_WIDTH);
+      mkBtn(x + bw - 6 + 4, y, bw, '×', () => structOp(() => net.removeLayer(l)), 'delete this layer', net.hiddenSizes.length <= 1);
+    }
+  }
+  // insert-layer pills between columns
+  for (let p = 0; p < net.L; p++) {
+    const x = (dagNodes[p][0].x + dagNodes[p + 1][0].x) / 2;
+    mkBtn(x - 9, 20, 18, '+', () => structOp(() => net.insertLayer(p, state.initKeep())),
+      'insert a layer here', net.hiddenSizes.length >= MAX_HIDDEN_LAYERS, true);
+  }
+  document.getElementById('dag-count').textContent =
+    `[${net.sizes.join(' → ')}]  ·  ${net.W.reduce((s, M) => s + M.length * M[0].length, 0) + net.b.reduce((s, v) => s + v.length, 0)} params`;
+
+  function mkBtn(x, y, w, txt, cb, tip, disabled, pill) {
+    const h = 15;
+    dagCtx.beginPath();
+    dagCtx.rect(x, y, w, h);
+    dagCtx.fillStyle = disabled ? '#ece7da' : (pill ? '#f5c518' : '#e7e1d1');
+    dagCtx.fill();
+    dagCtx.strokeStyle = disabled ? 'rgba(18,18,18,0.3)' : '#121212'; dagCtx.lineWidth = 1.5; dagCtx.stroke();
+    dagCtx.fillStyle = disabled ? '#aaa391' : '#121212';
+    dagCtx.font = '11px Jost, system-ui';
+    dagCtx.fillText(txt, x + w / 2, y + h / 2 + 0.5);
+    if (!disabled) dagUI.push({ x, y, w, h, cb, tip });
+  }
+}
+function dagHit(mx, my) {
+  for (const b of dagUI) if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { type: 'btn', b };
+  for (let l = 0; l < dagNodes.length; l++)
+    for (let i = 0; i < dagNodes[l].length; i++) {
+      const n = dagNodes[l][i];
+      if (Math.hypot(mx - n.x, my - n.y) <= NODE_R + 2) return { type: 'node', l, i };
+    }
+  // edges: nearest within 5px
+  let best = null, bd = 5.5;
+  for (let l = 0; l < net.L; l++)
+    for (let i = 0; i < net.sizes[l + 1]; i++)
+      for (let j = 0; j < net.sizes[l]; j++) {
+        const A = dagNodes[l][j], B = dagNodes[l + 1][i];
+        const d = ptSegDist(mx, my, A.x + NODE_R, A.y, B.x - NODE_R, B.y);
+        if (d < bd) { bd = d; best = { type: 'edge', l, i, j }; }
+      }
+  return best;
+}
+function ptSegDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+let dagDrag = null;
+dagCv.addEventListener('pointerdown', e => {
+  const r = dagCv.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const hit = dagHit(mx, my);
+  if (!hit) { dagDrag = null; return; }
+  if (hit.type === 'btn') { hit.b.cb(); return; }
+  dagCv.setPointerCapture(e.pointerId);
+  dagDrag = { ...hit, y0: my, moved: false,
+    v0: hit.type === 'edge' ? net.W[hit.l][hit.i][hit.j] : (hit.l > 0 ? net.b[hit.l - 1][hit.i] : 0) };
+});
+dagCv.addEventListener('pointermove', e => {
+  const r = dagCv.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  if (!dagDrag) {
+    const hit = dagHit(mx, my);
+    const h = hit && hit.type !== 'btn' ? hit : (hit && hit.type === 'btn' ? null : null);
+    const prev = JSON.stringify(state.hover);
+    state.hover = h;
+    dagCv.style.cursor = hit ? (hit.type === 'btn' ? 'pointer' : 'ns-resize') : 'default';
+    if (hit && hit.type === 'edge') showTip(e, `w: ${['x','y','z'][hit.j] && hit.l===0 ? ['x','y','z'][hit.j] : `${hit.l===0?'in':'h'+hit.l}${sub(hit.j+1)}`} → ${hit.l+1===net.sizes.length-1?'ŷ':'h'+(hit.l+1)+sub(hit.i+1)} = ${fmt(net.W[hit.l][hit.i][hit.j])}   (drag ↑↓)`);
+    else if (hit && hit.type === 'node' && hit.l > 0) showTip(e, `bias = ${fmt(net.b[hit.l - 1][hit.i])}   (drag ↑↓ · click to inspect)`);
+    else if (hit && hit.type === 'btn') showTip(e, hit.b.tip);
+    else hideTip();
+    if (prev !== JSON.stringify(state.hover)) dirtyNet = true;
+    return;
+  }
+  const dy = my - dagDrag.y0;
+  if (Math.abs(dy) > 2) dagDrag.moved = true;
+  if (!dagDrag.moved) return;
+  const stepv = (e.shiftKey ? 0.002 : 0.015);
+  const v = dagDrag.v0 - dy * stepv;
+  if (dagDrag.type === 'edge') {
+    net.W[dagDrag.l][dagDrag.i][dagDrag.j] = v;
+    showTip(e, `w = ${fmt(v)}`);
+  } else if (dagDrag.l > 0) {
+    net.b[dagDrag.l - 1][dagDrag.i] = v;
+    showTip(e, `bias = ${fmt(v)}`);
+  }
+  markDirty();
+});
+dagCv.addEventListener('pointerup', e => {
+  if (dagDrag && !dagDrag.moved && dagDrag.type === 'node' && dagDrag.l > 0) {
+    // click = select/deselect neuron for inspection
+    const s = state.sel;
+    const isOut = dagDrag.l === net.sizes.length - 1;
+    if (s && s.l === dagDrag.l && s.i === dagDrag.i) state.sel = null;
+    else state.sel = isOut ? null : { l: dagDrag.l, i: dagDrag.i };
+    updateSelBanner();
+    markDirty();
+  }
+  dagDrag = null; hideTip();
+});
+dagCv.addEventListener('pointerleave', () => { if (!dagDrag) { state.hover = null; dirtyNet = true; hideTip(); } });
+
+function structOp(fn) {
+  if (fn()) { rebuildMatrixDOM(); state.sel = null; updateSelBanner(); markDirty(); }
+}
+
+// =========================================================================
+//  Matrix view
+// =========================================================================
+const matFlex = document.getElementById('mat-flex');
+let cellRefs = [];   // [l] = {w: [[el]], b: [el]}
+let matRev = -1;
+
+function rebuildMatrixDOM() {
+  matFlex.innerHTML = '';
+  cellRefs = [];
+  for (let l = 0; l < net.L; l++) {
+    const rows = net.sizes[l + 1], cols = net.sizes[l];
+    const block = document.createElement('div');
+    block.className = 'mat-block';
+    const title = document.createElement('div');
+    title.className = 'mat-title';
+    title.innerHTML = `W<sub>${l + 1}</sub>, b<sub>${l + 1}</sub> <span class="dim">${cols} → ${rows}</span>`;
+    block.appendChild(title);
+    const grid = document.createElement('div');
+    grid.className = 'mat-grid';
+    grid.style.gridTemplateColumns = `26px repeat(${cols}, 40px) 7px 40px`;
+    // header row
+    grid.appendChild(hdr('', 'mat-rowhdr'));
+    for (let j = 0; j < cols; j++)
+      grid.appendChild(hdr(l === 0 ? ['x', 'y', 'z'][j] : `h${l}${sub(j + 1)}`, 'mat-hdr'));
+    grid.appendChild(hdr('', 'mat-gap'));
+    grid.appendChild(hdr('bias', 'mat-hdr'));
+    const ref = { w: [], b: [] };
+    for (let i = 0; i < rows; i++) {
+      grid.appendChild(hdr(l === net.L - 1 ? 'ŷ' : `h${l + 1}${sub(i + 1)}`, 'mat-rowhdr'));
+      const rowRef = [];
+      for (let j = 0; j < cols; j++) {
+        const c = mkCell(l, i, j);
+        rowRef.push(c); grid.appendChild(c);
+      }
+      ref.w.push(rowRef);
+      grid.appendChild(hdr('', 'mat-gap'));
+      const bc = mkCell(l, i, -1);
+      ref.b.push(bc); grid.appendChild(bc);
+    }
+    cellRefs.push(ref);
+    block.appendChild(grid);
+    matFlex.appendChild(block);
+  }
+  matRev = net.rev;
+  updateMatrixCells();
+  function hdr(txt, cls) { const d = document.createElement('div'); d.className = cls; d.textContent = txt; return d; }
+}
+function mkCell(l, i, j) {
+  const d = document.createElement('div');
+  d.className = 'mat-cell';
+  d.dataset.l = l; d.dataset.i = i; d.dataset.j = j;
+  return d;
+}
+function cellVal(l, i, j) { return j < 0 ? net.b[l][i] : net.W[l][i][j]; }
+function setCellVal(l, i, j, v) { if (j < 0) net.b[l][i] = v; else net.W[l][i][j] = v; }
+function paintCell(el, v) {
+  if (el.firstElementChild) return;   // an inline editor is open — don't wipe it
+  const t = weightT(v);
+  el.style.background = lutCSS(t);
+  el.style.color = Math.abs(v) > 2 ? '#ffffff' : (Math.abs(v) < 0.35 ? '#7b776c' : '#2e2c28');
+  el.textContent = fmt(v);
+}
+function updateMatrixCells() {
+  for (let l = 0; l < cellRefs.length; l++) {
+    const ref = cellRefs[l];
+    for (let i = 0; i < ref.w.length; i++) {
+      for (let j = 0; j < ref.w[i].length; j++) paintCell(ref.w[i][j], net.W[l][i][j]);
+      paintCell(ref.b[i], net.b[l][i]);
+    }
+  }
+}
+let matDrag = null;
+matFlex.addEventListener('pointerdown', e => {
+  const cell = e.target.closest('.mat-cell');
+  if (!cell || cell.querySelector('input')) return;
+  const l = +cell.dataset.l, i = +cell.dataset.i, j = +cell.dataset.j;
+  matDrag = { l, i, j, y0: e.clientY, v0: cellVal(l, i, j), cell };
+  cell.setPointerCapture(e.pointerId);
+  cell.classList.add('hl');
+  e.preventDefault();
+});
+matFlex.addEventListener('pointermove', e => {
+  if (!matDrag) return;
+  const stepv = e.shiftKey ? 0.002 : 0.015;
+  const v = matDrag.v0 - (e.clientY - matDrag.y0) * stepv;
+  setCellVal(matDrag.l, matDrag.i, matDrag.j, v);
+  paintCell(matDrag.cell, v);
+  showTip(e, (matDrag.j < 0 ? 'b = ' : 'w = ') + fmt(v));
+  markDirty();
+});
+const matEnd = () => { if (matDrag) { matDrag.cell.classList.remove('hl'); matDrag = null; hideTip(); } };
+matFlex.addEventListener('pointerup', matEnd);
+matFlex.addEventListener('pointercancel', matEnd);
+matFlex.addEventListener('dblclick', e => {
+  const cell = e.target.closest('.mat-cell');
+  if (!cell) return;
+  const l = +cell.dataset.l, i = +cell.dataset.i, j = +cell.dataset.j;
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.value = fmt(cellVal(l, i, j));
+  cell.textContent = '';
+  cell.appendChild(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const commit = ok => {
+    if (done) return;
+    done = true;
+    const v = parseFloat(inp.value);
+    inp.remove();
+    if (ok && isFinite(v)) setCellVal(l, i, j, v);
+    paintCell(cell, cellVal(l, i, j));
+    markDirty();
+  };
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') commit(true);
+    else if (ev.key === 'Escape') commit(false);
+    ev.stopPropagation();
+  });
+  inp.addEventListener('blur', () => commit(true));
+});
+
+// =========================================================================
+//  jog handles (spring-back knobs applying incremental transforms)
+// =========================================================================
+const jogsEl = document.getElementById('jogs');
+function makeJog(label, onDelta) {
+  const jog = document.createElement('div');
+  jog.className = 'jog';
+  jog.innerHTML = `<div class="track"><div class="thumb"></div></div><div class="lbl">${label}</div>`;
+  const track = jog.querySelector('.track'), thumb = jog.querySelector('.thumb');
+  let px = null, acc = 0;
+  track.addEventListener('pointerdown', e => {
+    px = e.clientX; acc = 0;
+    track.setPointerCapture(e.pointerId);
+  });
+  track.addEventListener('pointermove', e => {
+    if (px === null) return;
+    const dx = e.clientX - px;
+    px = e.clientX;
+    acc = clamp(acc + dx, -46, 46);
+    thumb.style.transform = `translateX(${acc * 0.55}px)`;
+    onDelta(dx);
+    markDirty();
+  });
+  const end = () => { px = null; acc = 0; thumb.style.transform = ''; };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  jogsEl.appendChild(jog);
+  return jog;
+}
+function rotMat(axis, th) {
+  const c = Math.cos(th), s = Math.sin(th);
+  if (net.dim === 2) return [[c, -s], [s, c]];
+  if (axis === 0) return [[1, 0, 0], [0, c, -s], [0, s, c]];
+  if (axis === 1) return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
+  return [[c, -s, 0], [s, c, 0], [0, 0, 1]];
+}
+const jogRefs = {};
+function buildJogs() {
+  jogsEl.innerHTML = '';
+  const c = () => net.dim === 2 ? [view2d.cx, view2d.cy] : [0, 0, 0];
+  if (net.dim === 2) {
+    makeJog('rotate ⟳', dx => net.rotateInput(rotMat(2, -dx * 0.01), c()));
+  } else {
+    makeJog('rotate ⟳ x', dx => net.rotateInput(rotMat(0, -dx * 0.01), c()));
+    makeJog('rotate ⟳ y', dx => net.rotateInput(rotMat(1, -dx * 0.01), c()));
+    makeJog('rotate ⟳ z', dx => net.rotateInput(rotMat(2, -dx * 0.01), c()));
+  }
+  makeJog('grow ⤢', dx => net.scaleBoundary(Math.exp(dx * 0.008), c()));
+  makeJog('shift → x', dx => net.translateBoundary(net.dim === 2 ? [dx * 0.02, 0] : [dx * 0.02, 0, 0]));
+  makeJog('shift ↑ y', dx => net.translateBoundary(net.dim === 2 ? [0, dx * 0.02] : [0, dx * 0.02, 0]));
+  if (net.dim === 3) makeJog('shift ⇡ z', dx => net.translateBoundary([0, 0, dx * 0.02]));
+  makeJog('sharpen ▲', dx => net.scaleOutput(Math.exp(dx * 0.01)));
+}
+
+// =========================================================================
+//  tooltip / HUD / controls
+// =========================================================================
+const tipEl = document.getElementById('tooltip');
+function showTip(e, txt) {
+  tipEl.style.display = 'block';
+  tipEl.textContent = txt;
+  tipEl.style.left = (e.clientX + 14) + 'px';
+  tipEl.style.top = (e.clientY + 12) + 'px';
+}
+function hideTip() { tipEl.style.display = 'none'; }
+
+const selBanner = document.getElementById('sel-banner');
+function updateSelBanner() {
+  if (state.sel) {
+    selBanner.style.display = 'block';
+    selBanner.textContent = `heatmap: pre-activation of h${state.sel.l}${sub(state.sel.i + 1)} — click to show output ✕`;
+  } else selBanner.style.display = 'none';
+}
+selBanner.addEventListener('click', () => { state.sel = null; updateSelBanner(); markDirty(); });
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.sel) { state.sel = null; updateSelBanner(); markDirty(); }
+});
+
+function updateHud() {
+  const hud = document.getElementById('view-hud');
+  if (net.dim === 2)
+    hud.innerHTML = `<b>σ(f(x,y))</b> — blue: class 0 · red: class 1 · dark line: boundary`;
+  else
+    hud.innerHTML = `<b>f(x,y,z) = 0</b> isosurface — red side: class 1 · blue side: class 0`;
+  document.getElementById('view-hint').textContent = net.dim === 2
+    ? 'Scroll to zoom, drag to pan, drag the outer ring to rotate the boundary.'
+    : 'Drag to rotate the box, scroll to zoom.';
+}
+
+// ----- sidebar wiring -----
+document.getElementById('dim-seg').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = +b.dataset.d;
+  if (d === net.dim) return;
+  document.querySelectorAll('#dim-seg button').forEach(x => x.classList.toggle('on', x === b));
+  net.setDim(d, state.initKeep());
+  state.data = makeData(state.dataset, d);
+  state.sel = null; updateSelBanner();
+  cv2.style.display = d === 2 ? 'block' : 'none';
+  cv3.style.display = d === 3 ? 'block' : 'none';
+  if (d === 3) initThree().then(t => { t.setPoints(state.data); markDirty(); });
+  buildJogs(); rebuildMatrixDOM(); updateHud(); markDirty();
+});
+document.getElementById('btn-resetview').addEventListener('click', () => {
+  view2d.cx = 0; view2d.cy = 0; view2d.scale = 90;
+  orbit.theta = 0.75; orbit.phi = 1.1; orbit.dist = 10.5;
+  needsDraw3 = true; markDirty();
+});
+document.getElementById('dataset-sel').addEventListener('change', e => {
+  state.dataset = e.target.value;
+  state.data = makeData(state.dataset, net.dim);
+  if (three) three.setPoints(state.data);
+  markDirty();
+});
+document.getElementById('btn-regen').addEventListener('click', () => {
+  state.data = makeData(state.dataset, net.dim);
+  if (three) three.setPoints(state.data);
+  markDirty();
+});
+document.getElementById('chk-points').addEventListener('change', e => {
+  state.showPoints = e.target.checked;
+  if (three && three.ptsMesh) { three.ptsMesh.visible = state.showPoints && state.data.length > 0; needsDraw3 = true; }
+  markDirty();
+});
+document.getElementById('chk-planes').addEventListener('change', e => { state.showPlanes = e.target.checked; markDirty(); });
+document.getElementById('chk-contour').addEventListener('change', e => { state.showContour = e.target.checked; markDirty(); });
+document.getElementById('act-sel').addEventListener('change', e => { net.act = e.target.value; net._resetOpt(); markDirty(); });
+document.getElementById('btn-rand').addEventListener('click', () => { net.reinit(); markDirty(); });
+document.getElementById('btn-zerob').addEventListener('click', () => { net.zeroBiases(); markDirty(); });
+
+const btnTrain = document.getElementById('btn-train');
+btnTrain.addEventListener('click', () => {
+  state.training = !state.training;
+  btnTrain.textContent = state.training ? '⏸ Pause' : '▶ Train';
+  btnTrain.classList.toggle('primary', !state.training);
+});
+document.getElementById('btn-step').addEventListener('click', () => {
+  for (let k = 0; k < 10; k++) net.trainStep(state.data, state.lr);
+  markDirty();
+});
+const lrSlider = document.getElementById('lr-slider');
+lrSlider.addEventListener('input', () => {
+  state.lr = Math.pow(10, +lrSlider.value);
+  document.getElementById('lr-val').textContent = state.lr.toPrecision(2);
+});
+
+// =========================================================================
+//  main loop
+// =========================================================================
+let needsDraw2 = true;
+let statTimer = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (state.training && state.data.length) {
+    const steps = net.dim === 3 ? 4 : 8;
+    for (let k = 0; k < steps; k++) net.trainStep(state.data, state.lr);
+    dirtyField = true; dirtyNet = true; hiRes = false;
+    if (hiTimer) clearTimeout(hiTimer);
+    hiTimer = setTimeout(() => { hiRes = true; dirtyField = true; }, 250);
+  }
+  if (net.dim === 2) {
+    if (dirtyField || needsDraw2 || dirtyNet) { render2D(); needsDraw2 = false; }
+  } else {
+    render3D();
+  }
+  if (dirtyNet) {
+    drawDag();
+    if (matRev !== net.rev) rebuildMatrixDOM();
+    if (ts - statTimer > 120) { updateMatrixCells(); updateStats(); statTimer = ts; }
+    else if (!state.training) { updateMatrixCells(); updateStats(); }
+    dirtyNet = false;
+  }
+}
+function updateStats() {
+  const la = net.lossAcc(state.data);
+  document.getElementById('stat-loss').textContent = la ? la.loss.toFixed(3) : '—';
+  document.getElementById('stat-acc').textContent = la ? (la.acc * 100).toFixed(0) + '%' : '—';
+}
+
+new ResizeObserver(() => { markDirty(); needsDraw2 = true; needsDraw3 = true; dirtyNet = true; }).observe(wrap);
+new ResizeObserver(() => { dirtyNet = true; }).observe(dagWrap);
+// Canvas text uses Jost; redraw once it has loaded.
+document.fonts.ready.then(() => { markDirty(); needsDraw2 = true; needsDraw3 = true; dirtyNet = true; });
+
+buildJogs();
+rebuildMatrixDOM();
+updateHud();
+updateStats();
+requestAnimationFrame(frame);
+
+// console access for tinkering: __lab.net.W, __lab.state, …
+window.__lab = { net, state, view2d, dagUI: () => dagUI, dagNodes: () => dagNodes };
+</script>
+</body>
+</html>

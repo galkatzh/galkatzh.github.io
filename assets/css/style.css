@@ -237,11 +237,13 @@ a { color: inherit; }
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   grid-template-areas:
     "about news"
-    "pubs  pubs";
+    "pubs  pubs"
+    "toys  toys";
 }
 .about { grid-area: about; }
 .news  { grid-area: news; }
 .pubs  { grid-area: pubs; }
+.interactive { grid-area: toys; }
 
 .section {
   padding: var(--pad);
@@ -269,6 +271,7 @@ a { color: inherit; }
 .shape.square   { background: var(--red); }
 .shape.circle   { background: var(--blue); border-radius: 50%; }
 .shape.triangle { background: var(--yellow); clip-path: polygon(50% 0, 100% 100%, 0 100%); width: .72em; }
+.shape.half     { background: var(--ink); border-radius: .4em .4em 0 0; width: .76em; height: .38em; margin-top: .2em; }
 
 .prose { max-width: 62ch; }
 .prose p { margin: 0 0 1em; }
@@ -513,6 +516,46 @@ a { color: inherit; }
 .sc { font-variant: small-caps; }
 code { font-family: var(--mono); font-size: .9em; }
 
+/* ---------------------------------------------------------------- interactive */
+
+.toy {
+  display: grid;
+  grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+  gap: 1.25rem 2rem;
+  align-items: center;
+  padding-top: 1.4rem;
+  border-top: var(--thin) solid var(--ink);
+  color: inherit;
+  text-decoration: none;
+}
+.toy + .toy { margin-top: 1.6rem; }
+.toy img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: var(--thin) solid var(--ink);
+}
+.toy-text { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; }
+.toy-title {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 2rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -.025em;
+  text-transform: lowercase;
+  background-image: linear-gradient(var(--red), var(--red));
+  background-size: 0 4px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size .25s ease;
+}
+.toy-desc { max-width: 46ch; }
+.toy .tag { margin-top: .35rem; }
+.toy:hover .toy-title { background-size: 100% 4px; }
+.toy:hover .tag { background: var(--yellow); }
+.toy:hover .tag::before { background: var(--ink); }
+
 /* ---------------------------------------------------------------- footer */
 
 .foot {
@@ -535,7 +578,7 @@ code { font-family: var(--mono); font-size: .9em; }
 @media (max-width: 900px) {
   .board {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "about" "news" "pubs";
+    grid-template-areas: "about" "news" "pubs" "toys";
   }
 }
 
@@ -572,6 +615,7 @@ code { font-family: var(--mono); font-size: .9em; }
     grid-template-columns: minmax(0, 1fr);
     padding-top: 1rem;
   }
+  .toy { grid-template-columns: minmax(0, 1fr); }
   .year {
     position: static;
     margin-bottom: .9rem;
